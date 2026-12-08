@@ -34,7 +34,10 @@ const C = require('./core')
    只按路径缓存会把「看得粗」的旧结果当成「看得细」的答案返回。
    为什么不带 mtime：用户重渲染同名成片时 mtime 必变，键就全失效，
    等于每次都重新问一遍。宁可偶尔读到旧结论，也不要常态性烧钱。
-   要强制重读传 opts.fresh。 */
+   要强制重读传 opts.fresh。
+   ★ 2026-11-23 修：这条取舍在「稳定文件名覆盖式渲染」之后站不住了 ——
+   同名覆盖重渲时 mtime 必变，签名也应当变，否则改完片子仍返回上一版审片结论。
+   现在签名用 v2 前缀并包含真实路径 + size + mtime；旧缓存因 v1 前缀自动失效。 */
 /* ★ 索引写在**视频文件所在的目录**里，不是软件内部缓存。
    理由：用户选的素材目录就是他自己的工作区，他翻文件夹时应该能直接看到
    「这条片子读过、第 3 镜是黑场不能用」，而不是必须开软件才知道。
@@ -127,8 +130,12 @@ async function readVideo(video, opts = {}) {
   }
 
   /* 这条片子读过没有？读过就直接给结论，不再烧一遍视觉模型。
-     指纹 = 三条参数；不把 mtime 放进来（见文件头注释）。 */
-  const sig = ['v1', Number(opts.maxShots) || 16, Number(opts.longShot) || 3,
+     ★ 2026-11-23 修：指纹必须含真实路径和文件版本。成片是稳定文件名覆盖式重渲
+     （render.js），只按 basename+参数做键时，改完片子重渲还是命中上一版结论 ——
+     AI 会拿旧结论继续改已经不存在的瑕疵。mtime+size 足够区分覆盖写入。 */
+  const st = fs.statSync(video)
+  const sig = ['v2', String(video), st.size, Math.round(st.mtimeMs), mid,
+    Number(opts.maxShots) || 16, Number(opts.longShot) || 3,
     Number(opts.threshold) || 0.12].join('|')
   if (!opts.fresh) {
     const hit = readCache(video, sig)

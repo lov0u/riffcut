@@ -92,6 +92,15 @@ function load(name) {
   return d
 }
 
+function mediaTiming(c) {
+  const tin = Number(c.in || 0), tout = Number(c.out || 0)
+  const sourceLength = tout > tin
+    ? Math.max(0.1, tout - tin)
+    : Math.max(0.1, Number(c.duration || 3))
+  const rate = Math.max(0.1, Number(c.speed) || 1)
+  return { tin, sourceLength, length: sourceLength / rate, rate }
+}
+
 function tail(data) {
   let end = 0
   for (const t of data.tracks || []) {
@@ -100,8 +109,9 @@ function tail(data) {
       let d
       if (c.type === 'text' || c.type === 'template') d = Number(c.duration || 3)
       else {
-        d = Math.max(0.1, Number(c.out || 0) - Number(c.in || 0))
-        d = d / Math.max(0.1, Number(c.speed || 1))
+        /* 入出点是源素材时间，data-duration 是时间线时间；speed 必须只在这里除一次，
+           并与 toComposition 共用同一算法，避免工程尾长和实际渲染时长不一致。 */
+        d = mediaTiming(c).length
       }
       end = Math.max(end, st + d)
     }
@@ -532,7 +542,11 @@ const COMP_HEAD = `<!doctype html>
 <title>__NAME__</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
-  html,body{background:#000;overflow:hidden}
+  /* ★ 2026-11-23：底色从纯黑改成柔和深色渐变。
+     纯黑有两个坏处：① 模板只活自己那几秒，播完的间隙观众看到刺眼的纯黑，
+     AI 要靠「补黑场」反复救火；② 黑场检测把纯黑判成事故。
+     一层略亮于黑场阈值的渐变，让任何空档都有质感，AI 不用惦记垫底。 */
+  html,body{background:#111827;overflow:hidden}
   /* 片段一律「左上角 + translate(-50%,-50%)」定位：x/y 传 50%/50% 就是原来的满屏。
      这样 x/y 才能是「画面中心点」，AI 说「放到右上角 x=0.78 y=0.22」是直觉对得上的。 */
   .vl-clip{position:absolute;transform:translate(-50%,-50%);transform-origin:center center;
@@ -558,7 +572,7 @@ const COMP_HEAD = `<!doctype html>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="__DUR__"
      data-width="__W__" data-height="__H__" data-fps="__FPS__"
-     style="width:__W__px;height:__H__px;position:relative;background:#000;overflow:hidden;--hf-w:__W__;--hf-h:__H__">
+     style="width:__W__px;height:__H__px;position:relative;background:radial-gradient(ellipse at 50% 40%,#1e293b 0%,#111827 70%);overflow:hidden;--hf-w:__W__;--hf-h:__H__">
 __BODY__
 </div>
 <script src="lib/gsap.min.js"></script>
@@ -653,17 +667,21 @@ async function toComposition(data, projDirPath) {
       if (['video', 'audio', 'image'].includes(ctype)) {
         let src = String(c.src || '').trim()
         if (!src) continue
-        const tin = Number(c.in || 0), tout = Number(c.out || 0)
-        // 图片没有入点出点，只能靠 duration
-        const length = tout > tin ? Math.max(0.1, tout - tin) : Math.max(0.1, Number(c.duration || 3))
+        const timing = mediaTiming(c)
+        const tin = timing.tin, length = timing.length
         const tag = { video: 'video', audio: 'audio', image: 'img' }[ctype]
-        let extra = ctype === 'video' ? ' muted playsinline' : (ctype === 'audio' ? ' preload="auto"' : '')
+        let extra = ctype === 'video' ? ' playsinline' : (ctype === 'audio' ? ' preload="auto"' : '')
+        // muted 会让 HyperFrames 完全跳过视频音轨。只有明确不要原声时才静音；
+        // keepAudio=true 或正数 volume 都必须保留，volume=0 则只把音量写成零。
+        if (ctype === 'video' && (c.keepAudio === false || c.mute === true)) extra += ' muted'
+        if (ctype === 'video' && c.hasAudio === false) extra += ' data-has-audio="false"'
+        if (ctype !== 'image' && Math.abs(timing.rate - 1) > 1e-6) extra += ` data-playback-rate="${sec(timing.rate)}"`
         let vol = c.volume
 
         // 音量包络必须烘进音频文件（引擎只读静态 data-volume）
         if (ctype !== 'image' && Array.isArray(c.vol) && c.vol.length && projDirPath) {
           const abs = src.startsWith('/') ? src : join(projDirPath, src)
-          const baked = await bakeVol(abs, c.vol, tin, length)
+          const baked = await bakeVol(abs, c.vol, tin, timing.sourceLength)
           if (baked) {
             src = abs === baked ? src : relative(projDirPath, baked)
             vol = 1.0

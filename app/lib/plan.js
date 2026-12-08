@@ -154,32 +154,48 @@ function planFromTimeline(doc) {
   // 视频轨：兼容两种形态（数组 / {clips:[]}）
   const vids = []
   const vkeys = Object.keys(tracks).sort()
-  for (const k of vkeys) {
-    const tr = tracks[k]
+  /* ★ 2026-11-23 修：原来只取「第一条含 video/image 的轨」，纯模板工程
+     （模板全在 g1、v1 空着）反推出来是 0 镜 —— 时序体检、内容闸门、
+     审片结构表全都拿不到镜头。模板片段也是画面，必须一起算。
+     另外数组形态的工程（tracks 是数组）以前 Object.keys 拿到 "0","1" 也能跑，
+     这里显式统一成数组遍历，避免把轨道对象的其它键当轨。 */
+  const list = Array.isArray(tracks) ? tracks : Object.values(tracks || {})
+  for (const tr of list) {
     if (!tr || !Array.isArray(tr.clips)) continue
-    if (!tr.clips.some((c) => c.type === 'video' || c.type === 'image')) continue
-    vids.push(...tr.clips.filter((c) => c.type === 'video' || c.type === 'image'))
-    break
+    const visual = tr.clips.filter((c) => c && (c.type === 'video' || c.type === 'image' || c.type === 'template'))
+    if (!visual.length) continue
+    vids.push(...visual)
   }
-  vids.sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0))
+  // 同一段画面在 v1 和 g1 各挂一次时按「开始时点 + 素材」去重，避免重复计数
+  const seen = new Set()
+  const unique = vids.filter((c) => {
+    const key = `${Number(c.start) || 0}|${c.src || c.name || ''}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  unique.sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0))
+  vids.length = 0
+  vids.push(...unique)
 
   // 字幕轨的文字，按开始时间配给对应的画面段
   const texts = []
-  for (const k of vkeys) {
-    const tr = tracks[k]
+  for (const tr of list) {
     if (!tr || !Array.isArray(tr.clips)) continue
-    for (const c of tr.clips) if (c.type === 'text') texts.push(c)
+    for (const c of tr.clips) if (c && c.type === 'text') texts.push(c)
   }
 
   const shots = vids.map((c) => {
     const start = Number(c.start) || 0
-    const dur = Number(c.out) > 0 ? Math.max(0, Number(c.out) - (Number(c.in) || 0)) : Number(c.duration) || 0
+    const dur = Number(c.out) > 0
+      ? Math.max(0, Number(c.out) - (Number(c.in) || 0))
+      : Number(c.duration) || 0
     const cap = texts.find((t) => {
       const ts = Number(t.start) || 0
       return ts >= start - 0.01 && ts < start + Math.max(0.1, dur)
     })
     return {
-      asset: String(c.src || c.asset || ''),
+      asset: String(c.src || c.asset || c.name || ''),
       start: Number(c.in) || 0,
       duration: dur,
       transition: c.transition || c.enter || '',
@@ -651,6 +667,23 @@ async function gateCheck(file, expected) {
 }
 
 /**
+ * 黑场在不在片尾？
+ *
+ * patchTailBlack 的解法是「裁到黑场前，再定格补满原长」—— 只对**贴片尾**的黑场成立。
+ * 片中有一次正常闪黑（转场黑、转场黑卡）时，从那个位置裁就等于把后面所有内容扔掉。
+ * 判据：最后一次黑场结束 ≥ 片长 - 0.5s。
+ */
+function isTailBlack(pic, duration) {
+  if (!pic || !(Number(pic.blackSec) > 0)) return false
+  const dur = Number(duration) || 0
+  if (!(dur > 0)) return false
+  const end = Number(pic.blackEnd) > 0
+    ? Number(pic.blackEnd)
+    : (Number(pic.blackStart) || 0) + Number(pic.blackSec)
+  return end >= dur - 0.5
+}
+
+/**
  * 自动补救：把最后一个画面定格延长，补掉片尾的黑场。
  *
  * 为什么要自动做而不是只报错：闸门报「有 5 秒纯黑」，AI 看到后还得自己想怎么补，
@@ -667,9 +700,18 @@ async function patchTailBlack(file, opts = {}) {
   if (pic.blackSec < 1.0) return { ok: true, patched: false, note: "没有黑场，不用补" }
 
   const out = String(opts.out || file.replace(/(\.[a-z0-9]+)$/i, "-补黑场$1"))
-  const last = Math.max(0.1, p.duration - pic.blackSec)
+  /* ★ 2026-11-23 修（踩了三轮）：
+     ① 原实现对整片加 tpad=clone，等于在片尾**追加** blackSec 秒定格，黑场还在 →
+        片长越补越长（实测 30s→44s），AI 反复调用陷入死循环。
+     ② 改成 trim 到片长-blackSec 再 tpad → 时长对了，但黑场还在：因为黑场边界帧
+        本身已经是黑的，clone 复制的是黑帧。
+     ③ 正解：从 black_start 往回留 0.5s（确保取到的是**非黑**的最后一帧），
+        trim 到那个点，再用该帧定格补回「原片时长 - trim 点」，总时长不变、黑场真消失。 */
+  const bs = pic.blackStart > 0 ? pic.blackStart : Math.max(0.1, p.duration - pic.blackSec)
+  const cut = Math.max(0.1, bs - 0.5)          // 黑场前 0.5 秒，取非黑帧
+  const padSec = Math.max(0.1, p.duration - cut)
   const args = ["-y", "-hide_banner", "-loglevel", "error", "-i", file,
-    "-vf", `tpad=stop_mode=clone:stop_duration=${pic.blackSec.toFixed(2)}`,
+    "-vf", `trim=duration=${cut.toFixed(3)},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${padSec.toFixed(2)}`,
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
   if (p.hasAudio) args.push("-c:a", "copy")
   args.push(out)
@@ -690,13 +732,20 @@ async function patchTailBlack(file, opts = {}) {
  * ★ freezedetect 单独不可靠（缓慢压暗它不认），所以用 scene 切换次数兜底。
  */
 async function pictureCheck(file, dur) {
-  const out = { blackSec: 0, cuts: 0, motion: 0, problems: [] }
+  const out = { blackSec: 0, blackStart: 0, blackEnd: 0, cuts: 0, motion: 0, problems: [] }
   try {
     const b = await E.run(P_FFMPEG(), ["-hide_banner", "-i", file, "-vf", "blackdetect=d=0.3:pix_th=0.10", "-f", "null", "-"], { timeout: 300000 })
     const txt = String(b.stderr || "")
-    let sum = 0
+    let sum = 0, start = Infinity, end = 0
+    /* ★ 2026-11-23：同时记录「最早黑场起点」和「最后一段黑场的终点」。
+       只留最早起点时，中部黑场会被 patchTailBlack 当成片尾黑场处理（裁掉后续内容）。
+       所有 black_start 都要扫，不能只保留 min。 */
+    for (const m of txt.matchAll(/black_start:(\d+(?:\.\d+)?)/g)) start = Math.min(start, Number(m[1]))
+    for (const m of txt.matchAll(/black_end:(\d+(?:\.\d+)?)/g)) end = Math.max(end, Number(m[1]))
     for (const m of txt.matchAll(/black_duration:(\d+(?:\.\d+)?)/g)) sum += Number(m[1])
     out.blackSec = sum
+    out.blackStart = Number.isFinite(start) ? start : 0
+    out.blackEnd = end || (Number.isFinite(start) ? start + sum : 0)
   } catch (e) { /* 量不出来就不下这个结论，不编数字 */ }
 
   try {
@@ -756,5 +805,6 @@ module.exports = {
   truthCheck,
   gateCheck,
   pictureCheck,
+  isTailBlack,
   patchTailBlack,
 }

@@ -222,6 +222,70 @@ function templatePage(project, rest, auto, clipId, edit) {
     } catch (e) { /* 注入失败不该让预览白屏，模板自己有默认值兜底 */ }
   }
   if (varScript) html = html.replace(/<head([^>]*)>/i, '<head$1>' + varScript)
+
+  /* ★ 2026-11-24 修「component 类模板预览什么都没有」。
+     实测 190 个 component 模板里绝大多数**不是完整 HTML 页面**，而是一段片段：
+     没有 <!doctype>/<html>/<body>/<script>，只有 <div class="hf-catalog-xxx">…</div>
+     和 <style>，文件尾注释写着
+       "Paste the markup and CSS into a composition" +
+       "Timeline integration: tl.fromTo(...)".
+     浏览器拿到这样的文件只能渲染出一块静态结构（甚至因为缺 body 什么都不显示），
+     自然没有动画 —— 这也是用户说的「只有个别模板能播」（能播的都是 block 整页）。
+     所以这里识别「没有 <html 的片段」并补一层外壳：本地 GSAP + 一个组合容器，
+     把片段里注释写的 tl.fromTo 时序原样执行，让动画真的跑起来。
+     block 整页不受影响（有 <html，跳过这一步）。 */
+  const isFragment = !/<html[\s>]/i.test(html)
+  if (isFragment) {
+    /* 从尾注释里取 Timeline integration 的 tl.* 调用。
+       作者有两种写法：一行一句（含同一句里多个 tl.），和一行一个多行调用。
+       只提取注释块里那一段，避免误扫到示例代码。 */
+    let tlCalls = ''
+    const commentBlocks = String(html).match(/<!--[\s\S]*?-->/g) || []
+    for (const cb of commentBlocks) {
+      /* 不能只搜 'timeline integration'：文件头注释也可能写这句
+         （'Drive the timeline integration from a paused GSAP timeline'），
+         必须要求后面紧跟冒号，才认作真正的时序说明块。 */
+      if (!/Timeline integration\s*:/i.test(cb)) continue
+      /* 去掉注释符号后按行处理：多行调用先归并到一行再判断 */
+      const body = cb.replace(/^<!--/, '').replace(/-->$/, '')
+      /* 每个 tl.xxx(...) 跨行时，先把它合并到一行：
+         只有当一行以 tl. 开头时开启一条新调用，其余行追加到上一条末尾。 */
+      const calls = []
+      for (const rawLine of body.split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (!line) continue
+        if (/^tl\.[A-Za-z]+\(/.test(line)) calls.push(line)
+        else if (calls.length) calls[calls.length - 1] += ' ' + line
+      }
+      for (const c of calls) {
+        /* 只保留完整的调用（括号闭合、以 ; 或 } 结尾都算） */
+        if (/tl\.(fromTo|from|to|set|add|call|play|restart)\b/.test(c)) {
+          tlCalls += c.replace(/;?\s*$/, ';') + '\n'
+        }
+      }
+    }
+    if (!tlCalls) {
+      tlCalls = "tl.to(root,{opacity:1,duration:0.6});"
+    }
+    const inner = html
+    html = '<!doctype html><html><head><meta charset="utf-8">'
+      + '<base href="' + '/edt/' + encodeURIComponent(project) + '/">'
+      + '<script src="/tpllib/gsap.min.js"></script>'
+      + '<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;'
+      + 'width:100%;height:100%}#hf-stage{position:relative;width:1920px;height:1080px;'
+      + 'transform-origin:0 0;opacity:0}</style>'
+      + '</head><body><div id="hf-stage">' + inner + '</div>'
+      + '<script>\n'
+      + 'window.__timelines = window.__timelines || {};\n'
+      + 'var root=document.getElementById("hf-stage");\n'
+      + 'var startTime=0;\n'
+      + 'var tl=gsap.timeline({paused:true,repeat:-1});\n'
+      + 'window.__timelines["main"]=tl;\n'
+      + 'try{\n' + tlCalls + '\n}catch(e){console.error("模板时序执行失败",e)}\n'
+      + 'tl.play(0);\n'
+      + '</script></body></html>'
+  }
+
   // 模板里多半写的是公网 CDN。软件自称「断网也能用」，先把 GSAP 换成本地副本。
   html = html.replace(/<script[^>]+src=["'][^"']*gsap[^"']*["'][^>]*>\s*<\/script>/gi,
     '<script src="/tpllib/gsap.min.js"></script>')

@@ -15,8 +15,8 @@
      --green/--purple 只作为状态点保留，不再大面积铺色。
    ═══════════════════════════════════════════════════════════════ */
 :root{
-  --bg:#FFFFFF; --card:#FFFFFF; --panel:#FFFFFF;
-  --ink:#14171C; --ink2:#525862; --ink3:#858C97;
+  --bg:#F3F5F8; --card:#FFFFFF; --panel:#FFFFFF;
+  --ink:#14171C; --ink2:#525862; --ink3:#626B78;
   /* 三档线，各管一件事。这是第三轮，前两轮都失败过：
      一档 1.21:1 → 整屏无边界（原状，用户说「白不白灰不灰」）；
      一档 2.14:1 → 每个控件成硬框，界面被切成一块一块（用户说「太清晰了」）；
@@ -33,7 +33,7 @@
   /* 圆角只留三档：4（小控件）/ 8（按钮、输入）/ 12（卡片、面板） */
   --r-lg:12px; --r-md:8px; --r-sm:4px;
   /* 字号只留四档：20 页面标题 / 15 小标题·重点 / 12 正文 / 10.5 微标签 */
-  --f1:20px; --f2:15px; --f3:12px; --f4:12px; --f5:10.5px;
+  --f1:20px; --f2:15px; --f3:12px; --f4:12px; --f5:12px;
   /* 纯白方案：层级交给线，不交给影。所以静态阴影收到极轻（hover 仍要有反馈）。 */
   --sh-1:0 1px 2px rgba(20,23,28,.05);
   --sh-btn:none;
@@ -71,11 +71,14 @@ textarea:hover,select:hover{border-color:#CBD3DF}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]):focus,
 textarea:focus,select:focus{
   outline:none;border-color:#A8C4F8;
-  box-shadow:0 1px 2px rgba(28,38,58,.05),
-             0 8px 22px -6px rgba(37,99,235,.16),
-             0 18px 40px -18px rgba(37,99,235,.18);
+  /* ★ 2026-11-23 修「输入框多了一个蓝框」的真正根因：
+     这里三层 box-shadow（1px 定位影 + 8px/22px 蓝晕 + 18px/40px 蓝晕）
+     在浅底上连成一圈清晰的灰蓝色实线，看起来就像给输入框套了个方框；
+     而外层本身已有容器描边时，就成了「框套框」。
+     现在聚焦只保留一道很浅的光晕，边界由边框颜色表达。 */
+  box-shadow:0 0 0 3px rgba(37,99,235,.10);
   background:#FFFFFF}
-input::placeholder,textarea::placeholder{color:#98A0AF}
+input::placeholder,textarea::placeholder{color:var(--ink3)}
 button{cursor:pointer;border:0;background:none;padding:0}
 .ic{width:20px;height:20px;display:block;flex:0 0 auto}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
@@ -171,7 +174,7 @@ body.side-collapsed .workspace{grid-template-columns:64px minmax(0,1fr)}
 /* 折叠按钮：只留图标本身 —— 无边框、无底色、无阴影（2026-11-17 用户要求）。
    悬浮时靠颜色和一层极淡的圆角底提示可点，不做「实体按钮」那种盒子。 */
 .side-toggle{position:relative;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
-  color:#8A92A2;background:transparent;border:0;
+  color:var(--ink3);background:transparent;border:0;
   transition:background .18s,color .18s,transform .18s}
 .side-toggle .ic{width:18px;height:18px;grid-area:1/1}
 .side-toggle .ic-expand{display:none}
@@ -232,8 +235,8 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
   display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding-top:6px}
 .side-brand .wordmark{width:100%;max-width:174px;height:auto;object-fit:contain;
   display:block;margin-bottom:6px}   /* 按宽度不按高度：新字标 9.16:1，按 24px 高算宽要 220px，侧栏只有 174px 可用，会被裁掉后半截 */
-.side-brand .sl{font-size:var(--f5);color:#7C8494;letter-spacing:.5px}
-.side-brand .by{font-size:var(--f5);color:#5C7FB8}
+.side-brand .sl{font-size:var(--f5);color:var(--ink3);letter-spacing:.5px}
+.side-brand .by{font-size:var(--f5);color:var(--ink2)}
 
 /* ── 会话区（照 DSH：常驻在固定项下面，占满剩余高度）──────────
    侧栏要承载「我之前做过什么」，所以这块必须常驻、可滚动，不能收成抽屉。
@@ -244,7 +247,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
 .sc-head{flex:0 0 auto;display:flex;align-items:center;gap:2px;height:26px;padding:0 5px 0 15px}
 .sc-t{font-size:var(--f5);color:var(--ink3);letter-spacing:1.2px;font-weight:600;flex:1;min-width:0}
 .sc-ic{flex:0 0 24px;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;
-  background:transparent;border:0;color:#96A0B0;padding:0;transition:background .14s,color .14s}
+  background:transparent;border:0;color:var(--ink3);padding:0;transition:background .14s,color .14s}
 .sc-ic svg{width:14px;height:14px}
 .sc-ic:hover{background:var(--hover);color:#39414F}
 .sc-ic.on{background:var(--accent-soft);color:var(--accent-ink)}
@@ -303,7 +306,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
 .sc-item .row b{flex:1 1 auto;min-width:0}
 .sc-item .when{flex:0 0 auto;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .sc-item .more{flex:0 0 auto;display:none;place-items:center;width:18px;height:18px;
-  border-radius:5px;border:0;background:none;color:#98A0AF;cursor:pointer;padding:0;
+  border-radius:5px;border:0;background:none;color:var(--ink3);cursor:pointer;padding:0;
   align-self:center}
 .sc-item:hover .more,.sc-item.on .more,.sc-item .more.on{display:grid}
 .sc-item .more:hover{background:#fff;color:#1E2430;box-shadow:0 1px 2px rgba(20,30,50,.10)}
@@ -317,7 +320,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
   display:none;align-items:center;gap:2px}
 .sc-item .acts{display:none !important}
 .sc-item .act{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;
-  color:#9AA2B1;cursor:pointer;border:1px solid var(--line-c)}
+  color:var(--ink3);cursor:pointer;border:1px solid var(--line-c)}
 .sc-item .act:hover{color:#1E2430;border-color:#E3E8F0;background:#fff}
 .sc-item .act.del:hover{color:#D33B2F;border-color:#F0D2CE}
 .sc-item .act svg{width:12px;height:12px}
@@ -339,7 +342,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
 .conv-menu button.danger:hover{background:#FDF3F2}
 .sc-item .del{position:absolute;right:5px;top:50%;transform:translateY(-50%);
   width:22px;height:22px;border-radius:6px;display:none;place-items:center;
-  background:#FFFFFF;border:1px solid var(--line);color:#98A0AE;padding:0}
+  background:#FFFFFF;border:1px solid var(--line);color:var(--ink3);padding:0}
 .sc-item:hover .del{display:grid}
 .sc-item .del:hover{color:#D33B2F;border-color:#F0D2CE}
 .sc-item .del svg{width:12px;height:12px}
@@ -392,7 +395,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .set-h{font-size:var(--f5);color:var(--ink3);letter-spacing:1.4px;font-weight:600;
   padding:4px 10px 4px}
 /* 这一行说清两个动作，否则用户看到图钉不知道点它会干什么 */
-.set-tip{font-size:10.5px;color:#A6AEBC;line-height:1.5;padding:0 10px 9px}
+.set-tip{font-size:12px;color:var(--ink3);line-height:1.5;padding:0 10px 9px}
 .set-list{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0}
 .set-list::-webkit-scrollbar{width:0}
 /* 一行 = 跳页区 + 图钉区，两个独立点击目标，所以不能整行做成 button */
@@ -434,7 +437,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
    JS 状态（选中素材、播放进度、表单草稿），复制一份等于两套状态互相打架。 */
 .set-right{position:relative;padding:0;display:flex;flex-direction:column;min-height:0}
 .set-x{position:absolute;right:14px;top:14px;width:30px;height:30px;border-radius:8px;
-  display:grid;place-items:center;background:transparent;border:0;color:#8A92A2;
+  display:grid;place-items:center;background:transparent;border:0;color:var(--ink3);
   transition:background .14s,color .14s}
 .set-x svg{width:17px;height:17px}
 .set-x:hover{background:var(--hover);color:#1E2430}
@@ -445,7 +448,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .set-body.is-embed{display:none}
 .set-title{font-size:20px;font-weight:700;color:#1E2430;letter-spacing:.2px}
 .set-desc{margin-top:10px;font-size:14px;line-height:1.72;color:#5A6272;max-width:52ch}
-.set-hint{margin-top:22px;font-size:13px;color:#98A0AE;line-height:1.7}
+.set-hint{margin-top:22px;font-size:13px;color:var(--ink3);line-height:1.7}
 /* 内嵌标题条：必须能退回来，否则进了模块就没有出口（浮层里没有侧栏） */
 .set-embar{flex:0 0 auto;display:none;align-items:center;gap:10px;height:46px;
   padding:0 50px 0 14px;border-bottom:1px solid var(--line);background:#FFFFFF}
@@ -467,7 +470,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
   .set-body{padding:22px 22px 18px}
 }
 
-.pages{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden;background:#FFFFFF}
+.pages{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden;background:var(--bg)}
 .page{position:absolute;inset:0;display:none;flex-direction:column;
   padding:clamp(10px,1.2%,18px);gap:clamp(8px,1.1%,14px);overflow:hidden}
 .page.on{display:flex}
@@ -492,19 +495,6 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
    其余按钮一律无框无底，避免满屏按钮都在抢注意力。 */
 .u-btn.primary,.u-btn.on{background:#2563EB;color:#FFF;border-color:transparent;font-weight:600}
 .u-btn.primary:hover,.u-btn.on:hover{background:#1D4ED8;color:#FFF}
-/* 页签条：把「品牌资产」并进「客户与素材库」，用页签在两者间切换，
-   不再单独占一个一级菜单位。样式跟 u-btn 同一套尺寸语言，只换形态。 */
-.u-tabs{display:flex;gap:2px;flex:0 0 auto;padding:3px;border-radius:8px;
-  background:#F2F5F9;border:1px solid #E7ECF3}
-.u-tabs button{height:28px;padding:0 14px;border:0;border-radius:8px;background:transparent;
-  font-size:var(--f4);color:#5A6473;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
-  transition:background .16s,color .16s,box-shadow .16s;white-space:nowrap}
-.u-tabs button:hover{color:#2C3340}
-.u-tabs button.on{background:#FFFFFF;color:#2C3340;font-weight:600;
-  box-shadow:0 1px 3px rgba(20,30,50,.10)}
-.u-tabs button .ic{width:14px;height:14px}
-.u-tabs .cnt{font-size:10.5px;color:#98A0AE;font-weight:400}
-.u-tabs button.on .cnt{color:#2563EB}
 .u-btn .ic{width:14px;height:14px}
 .u-btn.gold{background:linear-gradient(180deg,#EEF1F6 0%,#E3E8F0 100%);color:#33405A;font-weight:600;border-color:#EFF4FF;
   box-shadow:0 2px 6px rgba(190,145,70,.26),inset 0 1px 0 rgba(255,255,255,.65)}
@@ -512,10 +502,20 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .u-btn.sm{height:26px;padding:0 10px;font-size:var(--f5)}
 .u-btn.dark{background:#252B36;color:#fff;border-color:#252B36;box-shadow:0 2px 8px rgba(37,43,54,.24)}
 .u-btn.dark:hover{background:#3A4252}
-.u-tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);flex:0 0 auto}
-.u-tabs button{color:var(--ink3);font-size:var(--f3);position:relative;padding:0 0 10px;white-space:nowrap}
-.u-tabs button.on{color:var(--ink);font-weight:600}
-.u-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--gold-deep);border-radius:4px}
+/* 页签只保留下划线这一种形态；选中态同时用字重、文字色和下划线表达。 */
+.u-tabs{display:flex;gap:20px;flex:0 0 auto;padding:0;border-bottom:1px solid var(--line);
+  border-radius:0;background:transparent}
+.u-tabs button{position:relative;height:34px;padding:0 0 10px;border:0;border-radius:0;
+  background:transparent;color:var(--ink3);font-size:var(--f3);cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  transition:color .16s}
+.u-tabs button:hover{color:var(--ink)}
+.u-tabs button.on{color:var(--accent-ink);font-weight:600}
+.u-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;
+  background:var(--accent);border-radius:0}
+.u-tabs button .ic{width:14px;height:14px}
+.u-tabs .cnt{font-size:12px;color:var(--ink3);font-weight:400}
+.u-tabs button.on .cnt{color:var(--accent-ink)}
 .u-tag{display:inline-flex;align-items:center;gap:4px;height:21px;padding:0 8px;border-radius:12px;
   background:#F3F5F9;color:#5A6272;font-size:var(--f5);white-space:nowrap}
 .u-tag.gold{background:#EFF4FF;color:#5A6272}
@@ -526,7 +526,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
    于是失败的任务只能用灰的，看上去跟「已完成」一样不显眼。
    红色只给真正的失败用，不要拿它做强调色。 */
 .u-tag.red{background:#FBEDED;color:#B04949}
-.u-tag.gray{background:#F1F3F7;color:#8A92A2}
+.u-tag.gray{background:#F1F3F7;color:var(--ink3)}
 .u-dot{width:7px;height:7px;border-radius:50%;background:#35B26B;display:inline-block;flex:0 0 auto}
 .u-dot.off{background:#C4CAD5}.u-dot.warn{background:#E9A23B}
 .u-field{display:flex;flex-direction:column;gap:6px}
@@ -547,7 +547,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .u-select::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;
   margin-top:-3px;border-right:1.4px solid #9AA2B1;border-bottom:1.4px solid #9AA2B1;
   transform:rotate(45deg);pointer-events:none}
-.u-input .ic,.u-select .ic{width:13px;height:13px;color:#9AA2B1;flex:0 0 auto}
+.u-input .ic,.u-select .ic{width:13px;height:13px;color:var(--ink3);flex:0 0 auto}
 .u-scroll{overflow:auto;scrollbar-width:none;min-height:0}
 .u-scroll::-webkit-scrollbar{display:none}
 .u-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
@@ -606,7 +606,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .v-dialog-wide{width:min(720px,94vw)}
 .v-dhd{display:flex;align-items:center;gap:9px;padding:14px 17px;border-bottom:1px solid var(--line);flex:0 0 auto}
 .v-dhd b{font-size:var(--f2)}
-.v-x{margin-left:auto;width:26px;height:26px;border:0;background:transparent;color:#8A92A2;
+.v-x{margin-left:auto;width:26px;height:26px;border:0;background:transparent;color:var(--ink3);
   font-size:20px;line-height:1;cursor:pointer;border-radius:8px;display:grid;place-items:center}
 .v-x:hover{background:#F2F4F8;color:#3A4252}
 .v-dbd{padding:15px 17px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:11px}
@@ -666,9 +666,9 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .g-task .g-txt{min-width:0}
 .g-task b{display:block;font-size:var(--f4);font-weight:600;color:#2B323D;line-height:1.35;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.g-task .g-sub{display:block;font-size:var(--f5);color:#7C8494;line-height:1.4;margin-top:1px;
+.g-task .g-sub{display:block;font-size:var(--f5);color:var(--ink3);line-height:1.4;margin-top:1px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.g-task .g-t{font-size:var(--f5);color:#7C8494;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.g-task .g-t{font-size:var(--f5);color:var(--ink3);font-variant-numeric:tabular-nums;flex:0 0 auto}
 /* 添加 / 编辑模型：悬浮弹窗 */
 .m-modal{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;
   padding:18px;background:rgba(22,28,40,.34);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
@@ -708,6 +708,30 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .m-confirm .m-dialog-ft .u-btn.danger:disabled{opacity:.45;cursor:default;filter:grayscale(.4)}
 .compact .m-dialog{width:min(470px,94vw)}
 .tiny .m-dialog{width:94vw;padding:14px}
+
+/* 键盘焦点不被各组件的 outline:none 吃掉。
+   ★ 2026-11-23 回滚两次：
+     ① 给所有 input/textarea 加 2px outline → 输入框外面多出一圈方角蓝框，
+        且和 10px 圆角对不上（用户截图「输入框多了一个蓝框」）；
+     ② 只留 button 也会在播放按钮、发送按钮上画出同样生硬的方框（第二张截图）。
+   所以：焦点可见性改为「只在会被键盘操作的元素上做温和提示」，
+   按钮类不画细方框，用底色的轻微加深表达；输入类用贴边内环，圆角跟着控件。 */
+a:focus-visible,[tabindex]:focus-visible,[role="button"]:focus-visible{
+  outline:2px solid var(--accent)!important;outline-offset:2px;border-radius:6px}
+button:focus-visible{
+  outline:none!important;
+  box-shadow:0 0 0 2px rgba(37,99,235,.40)!important}
+/* 文本类控件只在「键盘 Tab 进来」时给一道贴边内环，不用外扩 outline：
+   圆角跟着控件走，视觉上还是那个输入框，只是描边变实。 */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus-visible,
+textarea:focus-visible,select:focus-visible{
+  outline:none!important;
+  border-color:var(--accent)!important;
+  box-shadow:0 0 0 3px rgba(37,99,235,.16)!important}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
@@ -1742,9 +1766,19 @@ body.rws-dragging *{cursor:col-resize !important}
    所以容器内部的输入元素一律去框、去阴影、去底色，只留文字。 */
 .h-aiinput input,.h-aiinput textarea{width:100%;
   font-size:12px;line-height:1.6;color:var(--ink);font-family:inherit;padding:0;
-  border:0;box-shadow:none;background:transparent;border-radius:0}
-.h-aiinput input:focus,.h-aiinput textarea:focus{
-  border:0;box-shadow:none;background:transparent}
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  border-radius:0;outline:none}
+/* ★ 2026-11-24：这里必须同时压住 :focus 和 :focus-visible。
+   shell.html 里有一条全局 `textarea:focus-visible{ border-color:var(--accent)!important;
+   box-shadow:0 0 0 3px ...!important }`（给键盘 Tab 用的贴边内环）。
+   首页输入框点一下就被聚焦，:focus-visible 在部分 Chromium 版本里同样命中，
+   那条 !important 的蓝色边框就会画在「今天，想做什么片？」这行字外面 ——
+   用户看到的「输入框里面的框」就是它。去框规则只写 :focus 压不住 !important，
+   所以这里两种状态都要显式清掉，并且用 !important 对齐优先级。 */
+.h-aiinput input:focus,.h-aiinput textarea:focus,
+.h-aiinput input:focus-visible,.h-aiinput textarea:focus-visible{
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  outline:none!important}
 .h-aiinput textarea{min-height:82px;max-height:210px;resize:none;overflow-y:auto;display:block;
   /* 吉祥物 .h-pet 绝对定位在右上角（58px 宽），长文本会钻到它底下被挡住。
      右内边距留出它的宽度，文字自然在它左边换行 —— 不改吉祥物位置。 */
@@ -10998,10 +11032,36 @@ body.rws-dragging *{cursor:col-resize !important}
 /* 一张纸 + 分隔线，不是一堆卡片。
    之前是「间隙 9px + 每块自带边框 + 底色差」三重分隔叠加，所以看着一块一块。
    现在：整屏纯白连成一片，面板之间只靠 1px 线分隔，间隙归零。 */
+/* 页眉标题有 180px 的独立阅读区；操作区可收缩、换行，不把标题挤成竖排。 */
+/* ★ 2026-11-24 用户反馈「顶部设计不合理，浪费空间」：
+   原来页眉占两层（标题+副标题一行，操作区换到第二行），高度 85~125px。
+   实测这些信息里，副标题「选一个工程开始…」和工程下拉的名字是重复的，
+   画幅下拉和「导出成片」完全可以贴在同一行右侧。
+   现在压成一行：左标题 + 中间工程选择 + 右侧操作，整条 44px，省下的高度全给预览。
+   副标题改成只有「没选工程」时才出现的一句提示，选好工程就隐藏。 */
+.page[data-page="edit"] .u-head{flex-wrap:nowrap;align-items:center;
+  min-height:0;height:44px;padding:0;gap:10px}
+.page[data-page="edit"] .u-head .txt{flex:0 0 auto;min-width:0;display:flex;align-items:center;gap:10px}
+.page[data-page="edit"] .u-title{white-space:nowrap;font-size:15px;line-height:1}
+.page[data-page="edit"] .u-title .ic{width:16px;height:16px}
+/* 标题里的「专业剪辑台」五个字在左侧导航已经写了，这里只留图标+「剪辑」，
+   不重复占宽。副标题只在空工程时当占位提示。 */
+.page[data-page="edit"] .u-sub{line-height:1.4;white-space:nowrap;color:var(--ink3);
+  font-size:12px;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.page[data-page="edit"] .u-actions{flex:1 1 auto;min-width:0;max-width:none;
+  gap:6px;justify-content:flex-end;flex-wrap:nowrap}
+.page[data-page="edit"] .u-head .u-btn{height:30px;font-size:12px;white-space:nowrap}
+.page[data-page="edit"] .u-head .u-select select{height:30px;font-size:12px}
 .ed{flex:1;min-height:0;display:flex;flex-direction:column;gap:0;
-  background:#FFFFFF;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.ed-main{flex:1 1 auto;min-height:170px;display:grid;
-  grid-template-columns:clamp(170px,17%,230px) minmax(0,1fr) clamp(190px,19%,250px);gap:0}
+  background:#FFFFFF;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+/* 三栏比例照剪映/CapCut：素材库窄而高、播放器吃掉中间全部剩余宽度、检查器定宽。
+   素材库从 206 加到 236 起，是因为「AI 成片」一行要放缩略图 + 两行文字 + 两个按钮，
+   再窄文字就只剩省略号，等于没法认片。
+   ★ 2026-11-23：顶部多了 AI 成片条后主区变矮，这里把比例改成
+   素材库 18% / 预览 吃剩余 / 检查器 19%，并压低 min-height 到 150，
+   保证收起 AI 条时预览能明显长高。 */
+.ed-main{flex:1 1 auto;min-height:150px;display:grid;
+  grid-template-columns:clamp(228px,18%,272px) minmax(0,1fr) clamp(220px,19%,264px);gap:0}
 /* 面板之间只留一条线，不再各画一圈框 */
 .ed-main>*{border-radius:0!important}
 .ed-main>*+*{border-left:1px solid var(--line)}
@@ -11039,9 +11099,23 @@ body.rws-dragging *{cursor:col-resize !important}
 /* 素材池 */
 .ed-pool{display:flex;flex-direction:column;min-height:0;background:#fff;
   border-radius:var(--r-md);overflow:hidden}
-.ed-pool-h{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 10px;
-  border-bottom:1px solid var(--line);font-size:var(--f5);font-weight:600;color:var(--ink)}
-.ed-pool-h .u-btn{margin-left:auto;height:23px;padding:0 8px;font-size:10.5px}
+/* 分类标签：照剪映/CapCut 的左侧素材区做法——顶部一排标签，选中项一条下划线。
+   这一条是「我在看哪一类素材」的唯一指示，不能用颜色块抢走太多注意力。 */
+.ed-pool-tabs{flex:0 0 auto;display:flex;align-items:stretch;gap:14px;
+  padding:0 10px;border-bottom:1px solid var(--line);background:#fff}
+.ed-pool-tabs button{position:relative;height:32px;padding:0;border:0;background:none;
+  color:var(--ink3);font-size:12px;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:4px;transition:color .14s}
+.ed-pool-tabs button:hover{color:var(--ink)}
+.ed-pool-tabs button.on{color:var(--ink);font-weight:600}
+.ed-pool-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;
+  height:2px;background:var(--accent);border-radius:0}
+.ed-pool-tabs .cnt{font-size:11px;color:var(--ink3);font-weight:400;
+  font-variant-numeric:tabular-nums}
+.ed-pool-tabs button.on .cnt{color:var(--accent-ink)}
+.ed-pool-h{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:7px 10px;
+  border-bottom:1px solid var(--line-w);font-size:12px;font-weight:600;color:var(--ink2)}
+.ed-pool-h .u-btn{margin-left:auto;height:26px;padding:0 8px;font-size:12px}
 .ed-pool-b{flex:1 1 auto;min-height:0;overflow-y:auto;padding:7px;display:flex;
   flex-direction:column;gap:6px;scrollbar-width:thin}
 /* 素材列表是一列行，不是一列卡片：每项自带一圈框，八项就是八个盒子。
@@ -11054,10 +11128,48 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-as:active{cursor:grabbing}
 .ed-as .ic{width:14px;height:14px;flex:0 0 auto;color:#8A92A2}
 .ed-as .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ed-as .du{flex:0 0 auto;font-size:10.5px;color:var(--ink3)}
-.ed-as.video .ic{color:#2E9E76}.ed-as.audio .ic{color:#2563EB}
-.ed-as.image .ic{color:#5A8FD6}
-.ed-pool-e{color:var(--ink3);font-size:10.5px;text-align:center;padding:16px 8px;line-height:1.7}
+.ed-as .du{flex:0 0 auto;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+/* 素材行的操作按钮：默认不占位，悬停/聚焦时才出现，避免每行三个按钮抢注意力 */
+.ed-as{position:relative}
+/* ★ 2026-11-24 用户反馈「素材里边的打开文件夹跟删除按钮都没有」：
+   上一版用了 opacity:0 只在悬停时显示 —— 实测用户根本找不到，等于没做。
+   现在**常显**：按钮一直在，只是用很淡的颜色，悬停那一行才加深。
+   操作入口不该藏起来，藏起来就等于没有。 */
+.ed-as .ops{flex:0 0 auto;display:flex;gap:2px;opacity:1}
+.ed-as .ops button{width:22px;height:22px;border-radius:5px;border:1px solid transparent;
+  background:transparent;color:#98A0AE;display:grid;place-items:center;cursor:pointer;padding:0}
+.ed-as:hover .ops button{color:var(--ink2)}
+.ed-as .ops button:hover{background:#fff;border-color:var(--line);color:var(--ink)}
+.ed-as .ops button[data-as-del]:hover{color:#C4553F;border-color:#F0D2CE;background:#FDF3F2}
+.ed-as .ops .ic{width:13px;height:13px}
+/* 时长在窄栏里让位给按钮：素材行宽只有 200 出头，三者挤不下 */
+.ed-as .du{max-width:46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-as.video .ic,.ed-as.audio .ic,.ed-as.image .ic{color:var(--ink2)}
+.ed-pool-e{color:var(--ink3);font-size:12px;text-align:center;padding:16px 8px;line-height:1.7}
+
+/* 素材池里的「AI 成片」：每条有自己的缩略图、名字、时长和两个入口。
+   这是用户要的「AI 出的视频都落户在这里」——不是另开一个页面，
+   而是在剪辑台左侧常驻，出片后立刻能拖上轨道接着改。 */
+.ed-ai{display:flex;gap:8px;padding:7px 8px;border-bottom:1px solid var(--line-w);
+  background:transparent;cursor:grab;align-items:center;border-radius:6px}
+.ed-ai:hover{background:var(--accent-soft)}
+.ed-ai .th{flex:0 0 auto;width:64px;height:36px;border-radius:4px;overflow:hidden;
+  background:#0B1119;display:grid;place-items:center;position:relative}
+.ed-ai .th img{width:100%;height:100%;object-fit:cover;display:block}
+.ed-ai .th .dur{position:absolute;right:3px;bottom:3px;padding:0 3px;border-radius:3px;
+  background:rgba(8,12,20,.72);color:#fff;font-size:10px;line-height:14px;
+  font-variant-numeric:tabular-nums}
+.ed-ai .bd{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ed-ai .bd b{font-size:12px;font-weight:500;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-ai .bd i{font-style:normal;font-size:11px;color:var(--ink3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-ai .ops{flex:0 0 auto;display:flex;gap:3px;opacity:0;transition:opacity .12s}
+.ed-ai:hover .ops,.ed-ai:focus-within .ops{opacity:1}
+.ed-ai .ops button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);
+  background:#fff;color:var(--ink2);display:grid;place-items:center;cursor:pointer}
+.ed-ai .ops button:hover{border-color:var(--accent);color:var(--accent-ink);background:#fff}
+.ed-ai .ops button .ic{width:13px;height:13px}
 
 /* 预览 */
 .ed-pv{display:flex;flex-direction:column;min-height:0;background:#0B1119;
@@ -11074,16 +11186,18 @@ body.rws-dragging *{cursor:col-resize !important}
   width:1920px;height:1080px;border:0;border-radius:4px;background:#000;
   transform-origin:center center;display:block;
   transform:translate(-50%,-50%) scale(var(--tpl-fit,1))}
-.ed-stage .ph{color:#5E6B7C;font-size:12px;text-align:center;line-height:1.9;padding:20px}
+.ed-stage .ph{color:#AEB9C8;font-size:12px;text-align:center;line-height:1.9;padding:20px}
 .ed-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 10px;
   border-top:1px solid rgba(255,255,255,.09);color:#D6DCE6;font-size:10.5px}
 .ed-bar button{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
   color:#D6DCE6;background:transparent;border:0;cursor:pointer}
 .ed-bar button:hover{background:rgba(255,255,255,.1)}
 .ed-bar .tm{font-variant-numeric:tabular-nums;letter-spacing:.4px}
+/* 时间码后面留一段弹性空白，把缩放/保存推到右边 —— 跟剪映播放器底栏一个排法 */
+.ed-bar .ed-bar-sp{flex:1 1 auto;min-width:0}
 .ed-bar .u-btn{margin-left:auto;height:26px;padding:0 10px;font-size:10.5px;
   background:#2563EB;border-color:#2563EB;color:#fff}
-.ed-bar .u-btn:hover{background:#16786C}
+.ed-bar .u-btn:hover{background:#1D4ED8}
 /* 预览缩放三件套：适应 / 缩小 / 放大。跟时间线的「缩放」（只管 pps）是两回事。 */
 .ed-bar .pvbtn{width:auto;min-width:26px;height:26px;padding:0 7px;border-radius:8px;
   font-size:10.5px;color:#D6DCE6;background:rgba(255,255,255,.06);
@@ -11114,26 +11228,31 @@ body.rws-dragging *{cursor:col-resize !important}
 /* 时间线 */
 .ed-tl{flex:0 0 auto;min-height:0;display:flex;flex-direction:column;
   background:#fff;border-top:1px solid var(--line)}
-.ed-tl-h{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:6px 10px;
+.ed-tl-h{flex:0 0 auto;display:flex;align-items:center;flex-wrap:wrap;gap:5px 7px;padding:6px 10px;
   border-bottom:1px solid var(--line);font-size:var(--f5);color:var(--ink)}
-.ed-tl-h .u-btn{height:23px;padding:0 8px;font-size:10.5px}
+.ed-tl-h>.ic{width:16px;height:16px;flex:0 0 auto}
+.ed-tl-h .u-btn{height:26px;padding:0 8px;font-size:12px}
 .ed-tl-h .u-btn.primary{background:#2563EB;color:#fff;border-color:#2563EB;font-weight:600}
 .ed-tl-h .u-btn.primary:hover{background:#1D4ED8;color:#fff}
-.ed-tl-h .sp{flex:1 1 auto}
-.ed-tl-h .zoom{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink3)}
-.ed-tl-h input[type=range]{width:80px}
+.ed-tl-h .sp{flex:1 1 auto;min-width:0}
+.ed-tl-h .zoom{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink3);white-space:nowrap}
+.ed-tl-h input[type=range]{width:80px;max-width:100%}
 .ed-scroll{flex:0 1 auto;overflow:auto;position:relative;scrollbar-width:thin;
   /* 轨道名列宽：拖右边缘的手柄可改，并记进 localStorage，下次打开还是这个宽度。
      JS 的 LANE_W 从存储读取，这里是首次打开（没存过）的默认值：108px。 */
   --lane-w:128px;
   /* 至少完整显示刻度 + 四条轨（20 + 4×32 = 148），否则音频轨会被切掉一半，
-     看着像界面断了。轨道更多时才出现滚动条。 */
-  min-height:148px;max-height:min(46vh,360px)}
-.ed-inner{position:relative;min-width:100%}
+     看着像界面断了。轨道更多时才出现滚动条。
+     ★ 2026-11-23：时间线是剪映里的主战场，默认给到 196px（约 5.5 条轨），
+       上限 56vh/440px。预览仍然吃剩余高度，不会因为时间线变高就消失。 */
+  min-height:196px;max-height:min(56vh,440px)}
+/* 内层跟刻度同宽，轨道行才能铺满横向滚动区，sticky 轨道头也才有正确的包含块。 */
+.ed-inner{position:relative;min-width:100%;width:max-content}
 .ed-ruler{position:sticky;top:0;z-index:3;height:20px;min-width:100%;background:#FFFFFF;
   border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
 .ed-ruler .tk{position:absolute;top:0;height:100%;border-left:1px solid #E8ECF3;
-  font-size:10.5px;color:#9AA2B1;padding-left:3px;line-height:20px;white-space:nowrap}
+  font-size:12px;color:var(--ink3);padding-left:3px;line-height:20px;white-space:nowrap}
+#edLanes,.ed-lane{width:100%}
 .ed-lane{display:flex;align-items:stretch;border-bottom:1px solid #F1F4F8;min-height:32px}
 /* 轨道名列默认 108px、可拖动调宽窄并记忆：把「加片段 / 锁 / 静音 / 删除」都集成在这一栏，
    不用再跑到上面工具栏找。原来 62px 塞不下，红叉 hover 时被挤没了。 */
@@ -11176,10 +11295,25 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-tp .nopic-ph{position:absolute;inset:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:4px;
   background:linear-gradient(135deg,#1E2634,#2C3748);color:#C8D2E0}
-.ed-tp .nopic-ph b{font-size:10.5px;font-weight:600;color:#7FD3C4;letter-spacing:.5px}
-.ed-tp .nopic-ph i{font-size:10.5px;color:#7A879C;font-style:normal;max-width:92%;
+.ed-tp .nopic-ph b{font-size:12px;font-weight:600;color:#D6DCE6;letter-spacing:.5px}
+.ed-tp .nopic-ph i{font-size:12px;color:#C8D2E0;font-style:normal;max-width:92%;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ed-tp .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+/* ★ 2026-11-23 回滚：上一版把 .ed-lib-b 从 flex 换成了 grid，
+   却没给卡片补 height/宽度约束，卡片塌成 zero-height 的横线 ——
+   模板库整片空白（截图反馈「模板库改烂了」）。回到 flex + 四列定宽，
+   这是改动前就能正常显示的布局，只在宽度不够时按断点减列。 */
+.ed-lib-b{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 11px 14px;
+  display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.ed-tp{flex:0 0 calc(25% - 6px);max-width:calc(25% - 6px);min-width:0;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;
+  display:flex;flex-direction:column}
+@media (max-width:900px){
+  .ed-tp{flex:0 0 calc(33.333% - 6px);max-width:calc(33.333% - 6px)}
+}
+@media (max-width:680px){
+  .ed-tp{flex:0 0 calc(50% - 4px);max-width:calc(50% - 4px)}
+}
 
 .ed-tip{padding:22px;text-align:center;color:var(--ink3);font-size:12px;line-height:1.9}
 
@@ -11204,16 +11338,16 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-lib-h .u-btn{margin-left:0}
 .ed-lib-h .u-btn{margin-left:auto;height:25px;padding:0 9px;font-size:10.5px}
 .ed-lib-s{flex:0 0 auto;display:flex;gap:6px;padding:8px 12px 6px}
-.ed-lib-s input{flex:1 1 auto;height:30px;
-  padding:0 10px;font-size:12.5px}
-/* 分类单行横滚：11 个分类折两行要占 70px，横滚只占 26px。
-   滚动条压到看不见（触控板和 shift 滚轮都能滚），不留一道灰杠破坏观感。 */
-.ed-lib-cats{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:5px;margin:0;
-  padding:0 16px 11px}
+.ed-lib-s input{flex:1 1 auto;min-width:0;height:30px;
+  padding:0 10px;font-size:12px}
+/* 分类始终保持单行；窄屏用横向滚动，键盘焦点也会自动滚进可视区。 */
+.ed-lib-cats{flex:0 0 auto;display:flex;flex-wrap:nowrap;gap:5px;margin:0;
+  padding:0 16px 9px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+  overscroll-behavior-x:contain;scroll-padding-inline:16px}
 .ed-lib-cats button{flex:0 0 auto}
 .ed-lib-b{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 11px 14px;
   display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
-.ed-tp{flex:0 0 calc(25% - 6px);max-width:calc(25% - 6px);box-sizing:border-box;
+.ed-tp{flex:0 0 calc(25% - 6px);max-width:calc(25% - 6px);min-width:0;box-sizing:border-box;
   border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;
   display:flex;flex-direction:column}
 .ed-tp .thumb img{background:#EEF2F7}
@@ -11227,8 +11361,8 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-tp .row button{flex:1 1 0;min-width:0}
 .ed-tp button{height:24px;border-radius:7px;border:1px solid var(--line);background:#FFFFFF;
   font-size:11px;color:#4A5262;cursor:pointer;padding:0 4px}
-.ed-tp button:hover{background:#EAF6F3;border-color:#A8C4F8;color:#0F6B60}
-.ed-tp button[data-n]{background:#fff;border-color:#D8E2DC;color:#1B7A6E;font-weight:600}
+.ed-tp button:hover{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink)}
+.ed-tp button[data-n]{background:#fff;border-color:var(--accent-line);color:var(--accent-ink);font-weight:600}
 .ed-tp button[data-n]:hover{background:#2563EB;border-color:#2563EB;color:#fff}
 /* 缩略图整块可点，等一下就有反应，鼠标要给出这个暗示 */
 .ed-tp .thumb{cursor:pointer;position:relative}
@@ -11246,12 +11380,12 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-tp .bd .peek{width:100%;height:26px;margin-bottom:5px;border-radius:8px;
   border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:12px;
   cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px}
-.ed-tp .bd .peek:hover{border-color:#2563EB;color:#2563EB;background:#F6FBFA}
+.ed-tp .bd .peek:hover{border-color:#2563EB;color:#2563EB;background:var(--accent-soft)}
 .ed-tp .bd .peek .ic{width:12px;height:12px}
 .ed-lib-cats button{height:26px;padding:0 10px;border:1px solid #E3E9F1;background:#FFF;
   border-radius:12px;font-size:12px;color:#5A6473;cursor:pointer;line-height:1;
   display:inline-flex;align-items:center;gap:4px;transition:.14s}
-.ed-lib-cats button:hover{border-color:#BFD8D2;color:#2563EB}
+.ed-lib-cats button:hover{border-color:var(--accent-line);color:var(--accent-ink)}
 .ed-lib-cats button.on{background:#2563EB;border-color:#2563EB;color:#FFF;font-weight:600}
 .ed-lib-cats button em{font-style:normal;font-size:10.5px;opacity:.62}
 .ed-lib-cats button.on em{opacity:.8}
@@ -11261,13 +11395,13 @@ body.rws-dragging *{cursor:col-resize !important}
   backdrop-filter:blur(4px)}
 /* 原来这里是「说明段 + 同步条 + 品牌条」三块竖着排，占掉 100 多像素。
    现在压成一行：状态点 + 一句话 + 同步 + 品牌色开关 + 色块。 */
-.ed-lib-state{flex:0 0 auto;display:flex;align-items:center;gap:7px;margin:0 12px 8px;
+.ed-lib-state{flex:0 0 auto;display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 12px 8px;
   padding:5px 10px;border-radius:8px;background:#F7FAFC;border:1px solid #E8EEF5;
-  font-size:11px;color:#5A6473;min-height:28px}
+  font-size:12px;color:#5A6473;min-height:28px}
 .ed-lib-state .dot{width:6px;height:6px;border-radius:50%;background:#C9D2DE;flex:0 0 auto}
 .ed-lib-state.ok .dot{background:#2563EB}
-.ed-lib-state.ok{background:#F4FAF8;border-color:#CDE7E0;color:#2E6B62}
-.ed-lib-state .tx{flex:1 1 auto;line-height:1.4;white-space:nowrap;overflow:hidden;
+.ed-lib-state.ok{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink)}
+.ed-lib-state .tx{flex:1 1 180px;min-width:0;line-height:1.4;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis}
 .ed-lib-state .u-btn{height:22px;padding:0 8px;font-size:10.5px;flex:0 0 auto}
 .ed-lib-state .bc{display:flex;align-items:center;gap:4px;cursor:pointer;flex:0 0 auto;
@@ -11305,8 +11439,8 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-try-a{flex:0 0 auto}
 .ed-try-a button{height:30px;padding:0 16px;border-radius:8px;border:0;cursor:pointer;
   background:#2563EB;color:#fff;font-size:12px}
-.ed-try-a button:hover{background:#157568}
-.ed-try-a button:disabled{background:#9AB8B3;cursor:default}
+.ed-try-a button:hover{background:#1D4ED8}
+.ed-try-a button:disabled{background:#98A2B3;cursor:default}
 
 /* ══════════ 剪映式升级：多轨合成预览 / 关键帧 / 轨道控制 ══════════ */
 /* 预览不再只显示「一个」片段，而是把当前时刻命中的所有片段按 z 叠成一张画面。
@@ -11317,7 +11451,9 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-layer{position:absolute;transform-origin:center center;overflow:hidden;
   box-sizing:border-box;pointer-events:none}
 .ed-layer video,.ed-layer img,.ed-layer .ed-tpl{width:100%;height:100%;
-  object-fit:cover;display:block;border:0;background:transparent}
+  object-fit:cover;display:block;border:0;border-radius:inherit;background:transparent}
+/* Lottie/模板 iframe 的透明底由图层舱接住，圆角由父层和 iframe 一起裁切。 */
+.ed-layer.template{background:#0B1119}
 .ed-layer .ed-tpl{position:absolute;left:0;top:0}
 /* 文字层：跟导出端 .vl-tx 同一套排版口径（居中、可换行、深色底衬、描边阴影）。
    width/height 交给 edApplyXform 设成 auto，靠 translate(-50%,-50%) 定位到 x/y。 */
@@ -11371,15 +11507,15 @@ body.rws-dragging *{cursor:col-resize !important}
 /* 加片段按钮：常显，绿底 */
 .ed-lane-lb .lb-add{color:#1D4ED8;background:rgba(37,99,235,.1);border-color:rgba(37,99,235,.2)}
 .ed-lane-lb .lb-add:hover{background:rgba(37,99,235,.22)}
-.ed-lane.locked .ed-lane-lb .lb-add{opacity:.35;pointer-events:none}
+.ed-lane.lk .ed-lane-lb .lb-add{opacity:.35;pointer-events:none}
 /* 静音：红调 */
 .ed-lane-lb .lb-mute.on{color:#A8634F;border-color:rgba(168,99,79,.3);background:rgba(168,99,79,.1)}
 /* 删除：红色，悬浮更实 */
 .ed-lane-lb .lb-del{color:#A8634F}
 .ed-lane-lb .lb-del:hover{background:#fff;border-color:rgba(168,99,79,.38);
   color:#8E3524;box-shadow:0 2px 5px rgba(90,30,20,.13)}
-.ed-lane.locked .ed-lane-b{opacity:.55}
-.ed-lane.locked .ed-cl{cursor:not-allowed}
+.ed-lane.lk .ed-lane-b{opacity:.55}
+.ed-lane.lk .ed-cl,.ed-cl.lk{cursor:not-allowed}
 /* 时间线工具条分组 */
 .ed-tl-h .tlsep{width:1px;height:15px;background:var(--line);margin:0 1px}
 /* 属性面板：变换分区 + 关键帧列表 */
@@ -11445,39 +11581,68 @@ body.rws-dragging *{cursor:col-resize !important}
 .ed-insp .kfops{display:flex;gap:6px}
 .ed-insp .kfops button{flex:1;height:25px;border-radius:7px;border:1px solid var(--line);
   background:#fff;color:var(--ink);font-size:10.5px;cursor:pointer}
-.ed-insp .kfops button:hover{border-color:#2563EB;color:#1D4ED8;background:#F4FBF9}
+.ed-insp .kfops button:hover{border-color:#2563EB;color:#1D4ED8;background:var(--accent-soft)}
 .ed-insp .kfops button.hot{background:#C4553F;border-color:#C4553F;color:#fff}
+
+/* ── 左侧「模板」标签：两列缩略图 ──
+   素材栏只有 220 出头，两列是能看清缩略图的下限（每格约 96px 宽）。
+   用过的角上带一个次数角标，排序把常用的顶到前面。 */
+.ed-tplgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+  padding:2px 1px 8px;width:100%}
+.ed-tplc{display:flex;flex-direction:column;gap:3px;border:0;background:none;
+  padding:0;cursor:pointer;text-align:left;min-width:0}
+.ed-tplc .th{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:6px;
+  overflow:hidden;background:#EEF2F7;border:1px solid var(--line)}
+.ed-tplc .th img{width:100%;height:100%;object-fit:cover;display:block}
+.ed-tplc .th .ph{position:absolute;inset:0;display:grid;place-items:center;
+  font-size:10.5px;color:var(--ink3);text-align:center;padding:2px}
+.ed-tplc .th .hot{position:absolute;right:3px;top:3px;font-style:normal;
+  background:rgba(37,99,235,.9);color:#fff;font-size:10px;line-height:14px;
+  padding:0 4px;border-radius:3px;font-variant-numeric:tabular-nums}
+.ed-tplc .nm{font-size:11px;color:var(--ink2);line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-tplc:hover .th{border-color:var(--accent)}
+.ed-tplc:hover .nm{color:var(--ink)}
 </style>
 
 <section class="page" data-page="edit">
   <div class="u-head">
-    <div class="txt"><div class="u-title"><svg class="ic" style="width:18px;height:18px"><use href="#i-clap"/></svg>专业剪辑台</div>
-      <div class="u-sub" id="edSub">选一个工程开始；AI 粗剪的结果也会出现在这里，随时可以接着改。</div></div>
+    <div class="txt"><div class="u-title"><svg class="ic"><use href="#i-clap"/></svg>剪辑</div>
+      <div class="u-sub" id="edSub"></div></div>
     <div class="u-actions">
-      <div class="u-select" style="min-width:150px"><select id="edProj"><option value="">（还没有工程）</option></select><svg class="ic"><use href="#i-chev"/></svg></div>
-      <button class="u-btn" id="edNewBtn"><svg class="ic"><use href="#i-plus"/></svg>新建工程</button>
-      <button class="u-btn" id="edLibBtn"><svg class="ic"><use href="#i-grid"/></svg>模板库</button>
-      <button class="u-btn" id="edOpenWorkBtn" title="把导出过的成片导入当前工程继续改"><svg class="ic"><use href="#i-film"/></svg>打开成片</button>
-      <div class="u-select" style="min-width:150px"><select id="edPreset" title="出片预设：一条预设同时定画幅、时长与技能">
-        <option value="">出片预设：不用</option>
+      <div class="u-select" style="min-width:190px"><select id="edProj" title="当前工程"><option value="">（还没有工程）</option></select><svg class="ic"><use href="#i-chev"/></svg></div>
+      <button class="u-btn" id="edNewBtn" title="新建工程"><svg class="ic"><use href="#i-plus"/></svg>新建</button>
+      <button class="u-btn" id="edLibBtn" title="打开模板库"><svg class="ic"><use href="#i-grid"/></svg>模板库</button>
+      <button class="u-btn" id="edOpenWorkBtn" title="把导出过的成片导入当前工程继续改"><svg class="ic"><use href="#i-film"/></svg>成片</button>
+      <div class="u-select" style="min-width:132px"><select id="edPreset" title="出片预设：一条预设同时定画幅、时长与技能">
+        <option value="">预设：不用</option>
       </select><svg class="ic"><use href="#i-chev"/></svg></div>
-      <div class="u-select" style="min-width:118px"><select id="edSize">
-        <option value="1920x1080">1920×1080 横屏</option>
-        <option value="1080x1920">1080×1920 竖屏</option>
-        <option value="1080x1080">1080×1080 方形</option>
-        <option value="3840x2160">3840×2160 4K</option>
-        <option value="1280x720">1280×720 小横屏</option>
+      <div class="u-select" style="min-width:126px"><select id="edSize" title="导出画幅">
+        <option value="1920x1080">1920×1080</option>
+        <option value="1080x1920">1080×1920</option>
+        <option value="1080x1080">1080×1080</option>
+        <option value="3840x2160">3840×2160</option>
+        <option value="1280x720">1280×720</option>
       </select><svg class="ic"><use href="#i-chev"/></svg></div>
-      <button class="u-btn gold" id="edRenderBtn" title="人审过、要交付的才点这个。AI 自己出的片只进「产出/预览」，不算成片"><svg class="ic"><use href="#i-download"/></svg>导出成片</button>
+      <button class="u-btn primary" id="edRenderBtn" title="人审过、要交付的才点这个。AI 自己出的片只进「产出/预览」，不算成片"><svg class="ic"><use href="#i-download"/></svg>导出成片</button>
     </div>
   </div>
 
   <div class="ed">
     <div class="ed-main">
-      <!-- 素材池 -->
+      <!-- 素材池：参照剪映/CapCut 的「左侧素材区」——
+           顶部是分类标签（素材 / AI 成片 / 模板），下面才是列表。
+           AI 出的每条视频都在「AI 成片」里，能直接拖上轨道，也能一键打开所在文件夹。 -->
       <div class="ed-pool">
-        <div class="ed-pool-h"><svg class="ic"><use href="#i-folder"/></svg>素材
-          <button class="u-btn" id="edImpBtn"><svg class="ic"><use href="#i-plus"/></svg>导入</button></div>
+        <div class="ed-pool-tabs" role="tablist" aria-label="素材来源">
+          <button type="button" role="tab" data-etab="media" aria-selected="false">素材</button>
+          <button type="button" role="tab" class="on" data-etab="ai" aria-selected="true">AI 成片<span class="cnt" id="edAiCnt"></span></button>
+          <button type="button" role="tab" data-etab="tpl" aria-selected="false">模板</button>
+        </div>
+        <div class="ed-pool-h">
+          <span id="edPoolTitle">AI 成片</span>
+          <button class="u-btn" id="edImpBtn" title="导入本机视频 / 音频 / 图片到当前工程"><svg class="ic"><use href="#i-plus"/></svg>导入</button>
+        </div>
         <div class="ed-pool-b" id="edPool"></div>
       </div>
 
@@ -11487,6 +11652,7 @@ body.rws-dragging *{cursor:col-resize !important}
         <div class="ed-bar">
           <button id="edPlayBtn" title="播放 / 暂停"><svg class="ic"><use href="#i-play"/></svg></button>
           <span class="tm" id="edTime">00:00 / 00:00</span>
+          <span class="ed-bar-sp"></span>
           <button class="pvbtn" id="edFitBtn" title="自动适应：画面完整居中铺满预览框">适应</button>
           <button class="pvbtn" id="edPvOut" title="缩小预览">−</button>
           <button class="pvbtn" id="edPvIn" title="放大预览">＋</button>
@@ -11510,7 +11676,7 @@ body.rws-dragging *{cursor:col-resize !important}
         <button class="u-btn" id="edDupBtn" title="复制选中的片段（Ctrl/Cmd+D）">复制</button>
         <button class="u-btn danger" id="edDelBtn" title="删除选中的片段（Delete）">删除</button>
         <span class="tlsep"></span>
-        <button class="u-btn primary" id="edAddTextBtn" title="在播放头位置插入一段文字，右侧属性面板直接改内容">＋文字</button>
+        <button class="u-btn" id="edAddTextBtn" title="在播放头位置插入一段文字，右侧属性面板直接改内容">＋文字</button>
         <button class="u-btn" id="edAddVBtn" title="加一条视频/图形轨">＋视频轨</button>
         <button class="u-btn" id="edAddTBtn" title="加一条字幕轨">＋字幕轨</button>
         <button class="u-btn" id="edAddABtn" title="加一条音频轨">＋音频轨</button>
@@ -11884,6 +12050,10 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
   function edOpen(name){
     return window.api('/api/edit',{action:'get',project:name}).then(function(d){
       ED.proj=name;ED.data=(d&&d.project)||null;ED.assets=(d&&d.assets)||[];ED.sel=null;
+      /* ★ 2026-11-24：素材条目里的 src 是**相对路径**（assets/xxx.mp4，见
+         timeline.importAsset），拿它去 openPath 必然打不开文件夹。
+         后端在同一个响应里给了工程目录 d.dir，存下来给「打开文件夹」拼绝对路径。 */
+      ED.dir=(d&&d.dir)||'';
       $('#edProj').value=name;
       edPool();edLanes();edInsp();edPreview();
       var sz=$('#edSize');
@@ -11901,19 +12071,268 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
   /* ── 素材池 ── */
   function edPool(){
     var box=$('#edPool');if(!box)return;
+    /* 三个分类各管一摊，跟剪映左侧素材区的标签一个逻辑：
+       素材 = 本工程已导入的媒体；AI 成片 = 软件出过的所有片子；
+       模板 = 模板库入口。
+       ★ 2026-11-24：默认停在「AI 成片」。用户的要求是「进剪辑台就看见 AI 出的片子」，
+       默认停在素材页会让这条要求落空（还得自己点一下标签）。 */
+    var tab=ED.poolTab||'ai';
+    if(tab==='ai'){edPoolAI(box);return}
+    if(tab==='tpl'){edPoolTpl(box);return}
     if(!ED.assets.length){
       box.innerHTML='<div class="ed-pool-e">还没有素材。<br>点「导入」加视频 / 音频 / 图片，<br>拖到轨道上就能用。</div>';
-      return;   /* ★ 这个 return 以前少了右大括号，函数体没闭合 —— 后面的渲染代码
-                   全部漏在函数外面，等于素材池永远不渲染。 */
+      return;
     }
     var ic={video:'#i-film',audio:'#i-vol',image:'#i-image'};
+    /* ★ 2026-11-24 用户反馈「素材无法删除、没有打开所在文件夹的按钮」：
+       原来每行只有图标+名字+时长，没有任何操作，素材进了工程就拿不掉。
+       现在右侧悬停出现两个按钮：定位（访达里打开）/ 删除（从工程移除）。
+       删除只摘掉素材引用，不删用户磁盘上的文件 —— 这是不可逆操作，
+       界面不能替用户做决定；真要删文件他自己去文件夹里删。 */
     box.innerHTML=ED.assets.map(function(a,i){
       return '<div class="ed-as '+a.kind+'" draggable="true" data-i="'+i+'" title="'+esc(a.name)+'">'+
         '<svg class="ic"><use href="'+(ic[a.kind]||'#i-list')+'"/></svg>'+
         '<span class="nm">'+esc(a.name)+'</span>'+
-        (a.duration?'<span class="du">'+fmt(a.duration)+'</span>':'')+'</div>';
+        (a.duration?'<span class="du">'+fmt(a.duration)+'</span>':'')+
+        '<span class="ops">'
+          +'<button type="button" data-as-dir="'+i+'" title="在访达里打开所在文件夹"><svg class="ic"><use href="#i-folder"/></svg></button>'
+          +'<button type="button" data-as-del="'+i+'" title="从工程里移除（不删磁盘文件）"><svg class="ic"><use href="#i-trash"/></svg></button>'
+        +'</span></div>';
     }).join('');
   }
+  /* 素材操作：定位 / 移除 */
+  document.addEventListener('click',function(e){
+    var dir=e.target.closest&&e.target.closest('[data-as-dir]');
+    if(dir){
+      var a1=ED.assets[+dir.getAttribute('data-as-dir')];
+      if(!a1)return;
+      var src=String(a1.src||a1.path||'');
+      /* 素材 src 是相对工程目录的（assets/xxx.mp4），拼上 ED.dir 才是磁盘绝对路径。
+         AI 成片插进来的片段存的是绝对路径，原样可用。 */
+      var abs='';
+      if(src && src[0]==='/') abs=src;
+      else if(src && ED.dir) abs=ED.dir.replace(/\/$/,'')+'/'+src.replace(/^\//,'');
+      var folder=abs?abs.replace(/\/[^/]*$/,''):'';
+      if(!folder){
+        /* 拿不到绝对路径时别假装成功 —— 至少把路径显示出来，用户能自己去。 */
+        say('这条素材没有存绝对路径，打开不了文件夹。原路径：'+(src||'（空）'));
+        return;
+      }
+      if(window.riffcut&&window.riffcut.openPath){
+        window.riffcut.openPath(folder).then(function(r){
+          if(r===false||(r&&r.ok===false))say('打不开这个文件夹：'+folder);
+          else say('已在访达里打开：'+folder);
+        }).catch(function(e){say('打不开这个文件夹：'+((e&&e.message)||folder))});
+      }else{
+        say('这个版本不支持打开文件夹');
+      }
+      return;
+    }
+    var del=e.target.closest&&e.target.closest('[data-as-del]');
+    if(del){
+      var idx=+del.getAttribute('data-as-del');
+      var a2=ED.assets[idx];
+      if(!a2)return;
+      /* ★ 2026-11-24 用户要求「删除按钮要有二次提示」。
+         移除素材是不可逆的（从工程里摘掉，得重新导入），必须让用户确认一次。
+         文案里明确写「磁盘文件不动」，否则用户会以为把自己的原片删了。 */
+      var doDel=function(){
+        ED.assets.splice(idx,1);
+        edPool();
+        edSave(true);
+        say('已从工程移除「'+a2.name+'」（磁盘文件没动）');
+      };
+      if(window.__confirmAsk){
+        window.__confirmAsk('从工程里移除「'+a2.name+'」？<br>'
+          +'<span style="color:#858C97;font-size:12px">只从这个工程摘掉，电脑里的原文件不会被删除。</span>',doDel,
+          {title:'移除素材',ok:'移除',danger:true});
+      }else if(window.confirmAction){
+        window.confirmAction({title:'移除素材',html:'从工程里移除「'+esc(a2.name)+'」？<br>'
+          +'<span style="color:#858C97;font-size:12px">只从这个工程摘掉，电脑里的原文件不会被删除。</span>',
+          okText:'移除',danger:true,onOk:doDel});
+      }else if(window.confirm('从工程里移除「'+a2.name+'」？原文件不会被删除。')){
+        doDel();
+      }
+      return;
+    }
+  });
+
+  /* ── 左侧「模板」标签：缩略图直排，点一下先预览，再手动导入 ──
+     ★ 2026-11-24 按用户要求重做。原来这里只有一句「448 个画面模板…」
+       加一颗「打开模板库」按钮 —— 等于把用户又赶去开一个悬浮大窗，
+       多一步、还挡画面。用户原话：
+       「直接缩略图排列不就可以了吗？点模板先预览然后手动导入，
+         常用的排在上面，用得多的在上边，方便以后使用。」
+     所以这里就三件事：
+       ① 缩略图竖排（两列），用的多的自动浮到前面
+       ② 点击 = 先预览（复用 edTryOpen 的浮层，不另开窗口）
+       ③ 预览里/卡片上点「装进工程」才真正加进时间线
+     使用次数存在 localStorage（rc_tpl_use），不需要动工程文件。 */
+  var TPL_USE_KEY='rc_tpl_use';
+  function tplUseMap(){
+    try{return JSON.parse(localStorage.getItem(TPL_USE_KEY)||'{}')||{}}catch(e){return{}}
+  }
+  function tplUseBump(name){
+    var m=tplUseMap();m[name]=(+m[name]||0)+1;
+    try{localStorage.setItem(TPL_USE_KEY,JSON.stringify(m))}catch(e){}
+  }
+  var TPL_CACHE={list:[],at:0};
+  function edPoolTpl(box){
+    if(TPL_CACHE.list.length&&Date.now()-TPL_CACHE.at<120000){edPoolTplPaint(box,TPL_CACHE.list);return}
+    box.innerHTML='<div class="ed-pool-e">正在读取模板…</div>';
+    window.api('/api/hyperframes?action=catalog').then(function(d){
+      var items=(d&&d.items)||[];
+      TPL_CACHE.list=items;TPL_CACHE.at=Date.now();
+      edPoolTplPaint(box,items);
+    }).catch(function(){
+      box.innerHTML='<div class="ed-pool-e">模板列表读不到。<br>点右上「模板库」可以打开完整库。</div>';
+    });
+  }
+  function edPoolTplPaint(box,items){
+    var use=tplUseMap();
+    /* 排序：用过的按次数倒序在前，没用过的按原顺序（分类聚集，便于找同类） */
+    var arr=items.slice().sort(function(a,b){
+      var ua=+use[a.name]||0, ub=+use[b.name]||0;
+      if(ua!==ub)return ub-ua;
+      return 0;
+    });
+    box.innerHTML='<div class="ed-tplgrid">'+arr.map(function(x){
+      var img=x.poster
+        ? '<img loading="lazy" alt="" src="'+esc(x.poster)+'" onerror="this.style.display=\'none\'">'
+        : '<span class="ph">'+(x.type==='block'?'整场戏':'片段')+'</span>';
+      var hot=(+use[x.name]||0)>0?'<i class="hot">'+use[x.name]+'</i>':'';
+      return '<button type="button" class="ed-tplc" data-tpl-peek="'+esc(x.name)+'"'
+        +' data-title="'+esc(x.title||x.name)+'" data-kind="'+esc(x.cat||'')+'"'
+        +' data-desc="'+esc(x.desc||'')+'" title="'+esc(x.title||x.name)+'">'
+        +'<span class="th">'+img+hot+'</span>'
+        +'<span class="nm">'+esc(x.title||x.name)+'</span>'
+        +'</button>';
+    }).join('')+'</div>';
+  }
+  /* 左侧模板卡：点一下 = 先预览（不直接安装，避免误插） */
+  document.addEventListener('click',function(e){
+    var c=e.target.closest&&e.target.closest('[data-tpl-peek]');
+    if(!c)return;
+    if(!c.closest('.ed-pool'))return;   /* 只处理左侧这份，模板库悬浮窗有它自己的逻辑 */
+    e.stopPropagation();
+    edTryOpen(c.getAttribute('data-tpl-peek'),
+      c.getAttribute('data-title'),
+      c.getAttribute('data-kind'),
+      c.getAttribute('data-desc')||'',
+      '',
+      (c.querySelector('.th img')||{}).src||'');
+    tplUseBump(c.getAttribute('data-tpl-peek'));
+    setTimeout(function(){edPoolTplPaint($('#edPool'),TPL_CACHE.list)},60);
+  });
+
+  /* ── AI 成片：所有 AI 出过的片子都在这里 ──
+     用户要的是「AI 生成的视频直接落户到这里，每一条都能在这里编辑、修改」，
+     而不是散在各处按时间戳猜。所以：
+       · 列表来自 /api/works（软件所有已导出成片），按修改时间倒序
+       · 点一下 = 在当前播放头插入到 v1，立刻能接着剪
+       · 拖到任意轨道 = 放到落点
+       · 文件夹按钮 = 在访达里定位这条视频（用系统 openPath）
+     缩略图用 video 首帧，浏览器自己抽，不额外占磁盘。 */
+  var AI_CACHE={ list:[], at:0, loading:false };
+  function edAIList(force){
+    var now=Date.now();
+    if(!force&&AI_CACHE.list.length&&now-AI_CACHE.at<30000)return Promise.resolve(AI_CACHE.list);
+    if(AI_CACHE.loading)return Promise.resolve(AI_CACHE.list);
+    AI_CACHE.loading=true;
+    return window.api('/api/works',{action:'list'}).then(function(r){
+      var items=(r&&r.items)||[];
+      items.sort(function(a,b){return (+b.mtime||0)-(+a.mtime||0)});
+      AI_CACHE.list=items;AI_CACHE.at=Date.now();AI_CACHE.loading=false;
+      var cnt=$('#edAiCnt');if(cnt)cnt.textContent=items.length?String(items.length):'';
+      return items;
+    }).catch(function(){AI_CACHE.loading=false;return AI_CACHE.list});
+  }
+  function edPoolAI(box){
+    box.innerHTML='<div class="ed-pool-e">正在读取 AI 成片…</div>';
+    edAIList(false).then(function(items){
+      if((ED.poolTab||'ai')!=='ai')return;
+      if(!items.length){
+        box.innerHTML='<div class="ed-pool-e">还没有出过片。<br>让 AI 做一条，出片后会自动出现在这里，<br>点一下就能接着剪。</div>';
+        return;
+      }
+      box.innerHTML=items.map(function(it,i){
+        var name=esc(it.name||'');
+        return '<div class="ed-ai" draggable="true" data-ai="'+i+'" title="'+name+'">'
+          +'<div class="th"><img alt="" src="'+esc(it.thumb||'')+'" '
+          +'onerror="this.style.display=\'none\'"><span class="dur">'+esc(it.durText||'')+'</span></div>'
+          +'<div class="bd"><b>'+name+'</b><i>'+esc(it.dimText||'')+(it.when?' · '+esc(it.when):'')+'</i></div>'
+          +'<div class="ops">'
+          +'<button type="button" data-ai-add="'+i+'" title="插到当前播放头"><svg class="ic"><use href="#i-plus"/></svg></button>'
+          +'<button type="button" data-ai-dir="'+i+'" title="在访达里打开所在文件夹"><svg class="ic"><use href="#i-folder"/></svg></button>'
+          +'</div></div>';
+      }).join('');
+    });
+  }
+  /* 把一条 AI 成片当素材插进当前工程。工程不存在时先建一个，别静默失败。 */
+  function edAIAdd(idx,atSec){
+    var it=(AI_CACHE.list||[])[idx];if(!it||!it.path)return;
+    var put=function(){
+      var v1=(ED.data.tracks||[]).filter(function(t){return t.kind==='video'})[0]||{id:'v1',kind:'video',clips:[]};
+      if(!ED.data.tracks.some(function(t){return t.id===v1.id}))ED.data.tracks.push(v1);
+      var c={id:'c'+Date.now(),type:'video',src:it.path,start:Math.max(0,+atSec||0),
+        in:0,out:Math.max(0.5,+it.seconds||3),volume:0,keepAudio:false,speed:1};
+      v1.clips=v1.clips||[];v1.clips.push(c);
+      ED.data.duration=edTail()||Math.max(1,+ED.data.duration||10);
+      ED.sel={track:v1.id,i:v1.clips.length-1};
+      edDirty();edLanes();edInsp();edPreview();edSave(true);
+      say('已把「'+it.name+'」放进 v1');
+    };
+    if(!ED.data){
+      // 还没打开工程：自动建一个再放，别让「放进去」点了没反应
+      var nm0='AI改片-'+new Date().toISOString().slice(11,19).replace(/:/g,'');
+      window.api('/api/edit',{action:'new',name:nm0}).then(function(){
+        return edLoadList().then(function(){return edOpen(nm0)});
+      }).then(put).catch(function(e){say('建工程失败：'+(e&&e.message||''))});
+      return;
+    }
+    put();
+  }
+  /* 点素材池里的 AI 成片：插到播放头 */
+  document.addEventListener('click',function(e){
+    var add=e.target.closest&&e.target.closest('[data-ai-add]');
+    if(add){edAIAdd(+add.getAttribute('data-ai-add'),ED.t);return}
+    var dir=e.target.closest&&e.target.closest('[data-ai-dir]');
+    if(dir){
+      var it=(AI_CACHE.list||[])[+dir.getAttribute('data-ai-dir')];
+      if(!it||!it.path)return;
+      /* 用系统打开所在文件夹，而不是 openPath(视频本身) ——
+         用户要的是「通过视频打开视频所在的文件夹」。 */
+      var folder=String(it.path).replace(/\/[^/]*$/,'');
+      if(window.riffcut&&window.riffcut.openPath)window.riffcut.openPath(folder);
+      else if(window.riffcut&&window.riffcut.openPath)window.riffcut.openPath(folder);
+      say('已在访达里打开：'+folder);
+      return;
+    }
+    var row=e.target.closest&&e.target.closest('.ed-ai');
+    if(row&&!e.target.closest('.ops')){edAIAdd(+row.getAttribute('data-ai'),ED.t)}
+  });
+
+  /* ── AI 成片刷新 ──
+     ★ 2026-11-24：顶部那条独立横条已按 PROJECT_RULES 第三节移除（AI 成片归到
+     左侧素材库的分类标签里，和剪映的「素材/音频/文本」同一层级）。
+     原来调 edAiRefresh() 的地方统一改成刷新左侧列表：清缓存后重绘当前标签页，
+     这样 AI 出片、导出完成、切回剪辑台都能立刻看到新片子。 */
+  function edAiRefresh(){
+    AI_CACHE.at=0;
+    edPool();
+  }
+  /* 分类标签切换 */
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.ed-pool-tabs button');
+    if(!b)return;
+    ED.poolTab=b.getAttribute('data-etab')||'media';
+    Array.prototype.forEach.call(document.querySelectorAll('.ed-pool-tabs button'),function(x){
+      var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-selected',on?'true':'false');
+    });
+    var t=$('#edPoolTitle');
+    if(t)t.textContent=ED.poolTab==='ai'?'AI 成片':(ED.poolTab==='tpl'?'模板':'素材');
+    edPool();
+  });
 
   /* ── 时间线 ── */
   /* 轨道名一律按「类型 + 同类序号」重算，忽略数据源给的 tr.name。
@@ -12974,6 +13393,33 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
 
   /* ── 播放头 ── */
   var raf=0,t0=0;
+  /* ★ 2026-11-23 修「点了暂停声音还在继续」。
+     旧实现停下时只 cancelAnimationFrame，也就是只停了自己的时钟；
+     真正出声的东西有三类，全都还活着：
+       ① 视频层里的 <video>（edPreview 每次重建图层都会造新的）
+       ② 音频轨的 <audio>（edAudioPreview 缓存在 ED.audios 里）
+       ③ 模板 iframe 里的 gsap 时间轴 / 模板自带音频（在 contentWindow 里）
+     停止时必须把这三类一起按住，否则用户听到的就是「画面停了、声音继续」。 */
+  function edHaltMedia(){
+    try{
+      var sub=ED.compose?ED.compose.querySelectorAll('video,audio'):[];
+      for(var i=0;i<sub.length;i++){try{if(!sub[i].paused)sub[i].pause()}catch(e){}}
+      var st=$('#edStage');
+      var all=st?st.querySelectorAll('video,audio'):[];
+      for(var j=0;j<all.length;j++){try{if(!all[j].paused)all[j].pause()}catch(e){}}
+    }catch(e){}
+    var box=ED.audios||{};
+    Object.keys(box).forEach(function(k){try{box[k].pause()}catch(e){}});
+    /* 模板 iframe：把时间轴暂停并 seek 回当前时刻，避免它在后台继续跑音轨 */
+    try{
+      var frs=ED.compose?ED.compose.querySelectorAll('iframe.ed-tpl'):[];
+      for(var f=0;f<frs.length;f++){
+        var w=frs[f].contentWindow;
+        var tl=w&&w.__timelines&&(w.__timelines['main']||Object.values(w.__timelines)[0]);
+        if(tl&&tl.pause)tl.pause();
+      }
+    }catch(e){}
+  }
   function edPlayToggle(){
     if(!ED.data)return;
     ED.playing=!ED.playing;
@@ -12982,12 +13428,21 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
       var tick=function(){
         if(!ED.playing)return;
         ED.t=(performance.now()-t0)/1000;
-        if(ED.t>=edDuration()){ED.t=0;ED.playing=false;edTime();edPreview();return}
+        if(ED.t>=edDuration()){ED.t=0;ED.playing=false;edTime();edHaltMedia();edPreview();return}
         edTime();edPreview();raf=requestAnimationFrame(tick);
       };
       raf=requestAnimationFrame(tick);
       edPreview();
-    }else{if(raf)cancelAnimationFrame(raf)}
+      var pb=$('#edPlayBtn');
+      if(pb){var pu=pb.querySelector('use');if(pu)pu.setAttribute('href','#i-pause')}
+    }else{
+      if(raf)cancelAnimationFrame(raf);
+      raf=0;
+      edHaltMedia();
+      /* 播放按钮的图标要跟着状态换，否则看着像没点上 */
+      var btn=$('#edPlayBtn');
+      if(btn){var u=btn.querySelector('use');if(u)u.setAttribute('href','#i-play')}
+    }
   }
 
   /* 合成容器固定用工程的真实分辨率排版（默认 1920×1080），再整块 scale 缩进预览框。
@@ -13511,23 +13966,120 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
 
   $('#edPlayBtn') && $('#edPlayBtn').addEventListener('click',edPlayToggle);
 
-  $('#edRenderBtn') && $('#edRenderBtn').addEventListener('click',function(){
+  /* ── 导出成品（人点，才有交付件）──
+     规则：AI 出的都是「未导出的中间稿」，落在 产出/预览，左侧「AI 成片」里可编辑。
+     只有这里点下去，才落交付目录；目录默认取设置里的「默认导出目录」，
+     也可以当场选另一个，选完记住下次还用这个。 */
+  function edExportDir(){
+    return window.api('/api/settings',{action:'get'}).then(function(d){
+      var s=(d&&d.settings)||d||{};
+      return String(s.export_dir||'').trim();
+    }).catch(function(){return ''});
+  }
+  /* 选导出目录：独立成函数，方便弹窗重建时重新绑定（DOM 会被 innerHTML 换掉）。
+     桥接对象是 window.riffcut（preload 的 exposeInMainWorld 名），
+     不是 window.api —— window.api 是调 /api 的函数，取 .pickFolder 永远是 undefined。
+     ★ 必须挂到 window：整页脚本包在一个 IIFE 里，函数声明在全局取不到，
+       而弹窗按钮是通过 id + onclick 绑的，作用域链找不到这个函数就会静默失败
+       （点了没反应也不报错，这就是「按钮无效」的真正原因）。 */
+  window.edPickExportDir = function(curDir, show){
+    var bridge=(window.riffcut&&typeof window.riffcut.pickFolder==='function')?window.riffcut
+              :((window.api&&typeof window.api.pickFolder==='function')?window.api:null);
+    if(!bridge){say('这个版本不支持选目录，请直接用默认目录导出');return}
+    bridge.pickFolder({title:'选择导出目录'}).then(function(r){
+      if(!r||!r.ok||!r.path)return;
+      say('导出目录：'+r.path);
+      if(typeof show==='function')show(r.path,true);
+    }).catch(function(e){say('选目录失败：'+((e&&e.message)||'未知原因'))});
+  }
+  /* 事件委托兜底：弹窗内容每次 innerHTML 重建，直接 onclick 容易漏绑。
+     这两个 id 是导出弹窗专有的，全局代理一次就够，不跟别的模块抢。 */
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(!t||!t.closest)return;
+    var pick=t.closest('#exPickDir');
+    if(pick){
+      var cur=document.getElementById('exCurDir');
+      window.edPickExportDir(cur?cur.textContent.trim():'', window.__edShowExport);
+      return;
+    }
+  },true);
+  function edDoExport(){
     if(!ED.proj){say('先选一个工程');return}
-  /* 导出尺寸由客户在这里自己选 —— 我们不替他定。改完写回工程再渲。 */
     var sz=($('#edSize')&&$('#edSize').value||'1920x1080').split('x');
     if(ED.data){ED.data.width=+sz[0];ED.data.height=+sz[1]}
-    edSave(true).then(function(){
-      /* final:1 —— 这是「人」按的按钮，所以落到 产出/视频/，进「最近成片」。
-         AI 走工具层渲的一律不传 final，只落 产出/预览/，不进成片榜。 */
-      say('已提交导出，出片在「产出/视频」');
-      window.api('/api/edit',{action:'render',project:ED.proj,final:1}).then(function(d){
-        var tid=(d&&d.task_id)||(d&&d.task&&d.task.id);
-        if(tid&&window.pollTask)window.pollTask(tid,function(res){
-          if(res)say('出片完成：'+(res.name||''));
+    edExportDir().then(function(defDir){
+      var show=function(dir,chosen){
+        try{window.__edShowExport=show}catch(e){}
+        window.confirmAction({
+          title:'导出成品',
+          html:'<div style="font-size:12px;line-height:1.8;color:#525862">'
+            +'工程：<b>'+esc(ED.proj)+'</b><br>画幅：'+esc(sz[0]+'×'+sz[1])+'<br>'
+            +'导出到：<span id="exCurDir" style="color:#2563EB">'+esc(dir||'（默认：产出/视频，导出后可在此功能里再定位）')+'</span>'
+            +'</div>'
+            +'<div style="display:flex;gap:8px;margin-top:10px">'
+            +'<button type="button" class="u-btn" id="exPickDir" style="height:30px">选择其他目录…</button>'
+            +'<button type="button" class="u-btn" id="exDefault" style="height:30px">设为默认</button>'
+            +'</div>'
+            +'<div style="font-size:11px;color:#858C97;margin-top:8px;line-height:1.6">'
+            +'这一步之后才会产生交付文件。AI 出的草稿不会进交付目录。</div>',
+          okText:'导出',
+          onOk:function(){edRunExport(dir)}
         });
-      }).catch(function(e){say('渲染失败：'+(e&&e.message||''))});
+        var pk=document.getElementById('exPickDir');
+        /* ★ 2026-11-24 真正的原因（这是第二次修，第一次修错了地方）：
+           confirmAction 是「先 innerHTML 再 classList.add('open')」，
+           但它在 live.js 里，和这里不同一个执行栈 —— 之前紧接着同步取
+           document.getElementById('exPickDir') 拿到的是 null，
+           于是 onclick 根本没绑上，按钮点了毫无反应（也没报错）。
+           现在延后一拍绑定，并且优先用事件委托（挂在弹窗容器上，
+           只要节点后来出现就一定命中）。 */
+        if(pk){
+          pk.onclick=function(){edPickExportDir(dir,show)};
+        }
+        var df=document.getElementById('exDefault');
+        if(df)df.onclick=function(){
+          window.api('/api/settings',{action:'set',patch:{export_dir:dir}}).then(function(){
+            say('已把「'+(dir||'产出/视频')+'」设为默认导出目录');
+          });
+        };
+        /* 兜底：DOM 还没插入时，下一拍再绑一次 */
+        setTimeout(function(){
+          var p2=document.getElementById('exPickDir');
+          if(p2&&!p2.onclick)p2.onclick=function(){edPickExportDir(dir,show)};
+          var d2=document.getElementById('exDefault');
+          if(d2&&!d2.onclick)d2.onclick=function(){
+            window.api('/api/settings',{action:'set',patch:{export_dir:dir}}).then(function(){
+              say('已把「'+(dir||'产出/视频')+'」设为默认导出目录');
+            });
+          };
+        },30);
+      };
+      show(defDir,false);
     });
-  });
+  }
+  function edRunExport(dir){
+    if(ED.data){
+      // 先把画幅写回工程，保证交付件和界面选的一致
+      var sz=($('#edSize')&&$('#edSize').value||'1920x1080').split('x');
+      ED.data.width=+sz[0];ED.data.height=+sz[1];
+    }
+    edSave(true).then(function(){
+      say('正在导出成品…');
+      return window.api('/api/edit',{action:'render',project:ED.proj,final:1,outDir:dir||undefined});
+    }).then(function(d){
+      var tid=(d&&d.task_id)||(d&&d.task&&d.task.id);
+      var p=(d&&d.path)||'';
+      if(p){say('✓ 成品已导出：'+p);
+        try{window.dispatchEvent(new CustomEvent('riffcut:exported'))}catch(e){}
+        if(window.riffcut&&window.riffcut.openPath){window.riffcut.openPath(String(p).replace(/\/[^/]*$/,''))}return}
+      if(tid&&window.pollTask)window.pollTask(tid,function(res){
+        if(res)say('✓ 成品已导出：'+(res.name||res.path||''));
+      });
+      else say('已提交导出，完成后会在导出目录里');
+    }).catch(function(e){say('导出失败：'+(e&&e.message||''))});
+  }
+  $('#edRenderBtn') && $('#edRenderBtn').addEventListener('click',edDoExport);
 
   /* ── 模板库 ── */
   /* 本地源状态：模板库现在有一份完整离线副本，装模板不再碰 GitHub。
@@ -13708,6 +14260,8 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
         var bc=d&&d.brand_color;
         say('模板「'+n+'」已装进图形轨'
           +(bc&&bc.ok?'，已换成品牌色':(bc&&bc.error?'，品牌色没换成：'+bc.error:'')));
+        /* 记一次使用，左侧「模板」标签按次数重排，常用的下次就在最上面 */
+        try{tplUseBump(n)}catch(e){}
         return edOpen(ED.proj).then(function(){edLibOpen(false)});
       }).catch(function(e){b.textContent='装进工程';b.disabled=false;
         say('装失败：'+(e&&e.message||''))});
@@ -13762,10 +14316,29 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
     }
     function localRun(desc, onFail){
       var my=++live;
-      v.innerHTML='<div class="ed-tip">正在生成预览…</div>';
+      /* ★ 2026-11-24：本地渲染要真跑一遍模板（几百毫秒到几秒），
+         这期间只显示「正在生成预览…」的话，用户看到的就是「点开什么都没有」。
+         有封面就先铺封面上去，再在它上面盖一行进度提示 —— 立刻有东西看，
+         等真跑起来时再换成活动的画面。 */
+      var cover=arguments.length>2?arguments[2]:'';
+      v.innerHTML=(cover
+          ? '<div style="position:absolute;inset:0"><img src="'+esc(cover)+'" alt="" '
+            +'style="width:100%;height:100%;object-fit:contain;background:#0B1119"></div>'
+          : '')
+        +'<div class="ed-tip" style="position:relative;z-index:2;'
+        +(cover?'background:rgba(8,12,20,.55);color:#fff;border-radius:6px;padding:6px 10px;align-self:center':'')
+        +'">正在生成预览…</div>';
       window.api('/api/edit',{action:'try_template',name:n}).then(function(r2){
           if(my!==live)return;
-          var u=((r2&&r2.url)||'')+(r2&&r2.url?'?auto=1':'');
+          /* ★ 2026-11-24 修「模板预览黑屏」的真根因：
+             后端 api.js 返回的 url 里**已经带了 ?auto=1**，
+             这里又无条件拼了一次，实际请求变成
+               /edt/_模板试用/name?auto=1?auto=1
+             '?auto=1' 被当成 auto 的值（"1?auto=1"），服务端判断不成立，
+             模板就不自动播放，停在黑屏首帧 —— 用户看到的就是「只有一个黑屏」。
+             现在只在确实没有 query 时才补 ?auto=1。 */
+          var u=(r2&&r2.url)||'';
+          if(u&&u.indexOf('?')<0)u+='?auto=1';
           if(!u){
             if(onFail){onFail();return}
             v.innerHTML='<div class="ed-tip">这个模板没有预览片，装进工程后就能在预览区看到</div>';
@@ -13799,7 +14372,7 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
        远程 mp4 是 heygen 的官方预览片，在 App 的 WKWebView 里拉不动；以前顺序是
        反的（先播远程、黑 6 秒等超时才回退本地），用户看到的就是「点了没反应」。
        本地确实装不出来（模板文件缺、服务不可用）才退到远程片。 */
-    localRun(desc, vurl ? function(){ playVideo(vurl, desc); } : null);
+    localRun(desc, vurl ? function(){ playVideo(vurl, desc); } : null, (arguments[5]||''));
     var add=$('#edTryAdd');add.disabled=false;add.textContent='装进工程';
   }
   function edTryClose(){
@@ -13869,10 +14442,21 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
     });
   });
 
-  document.addEventListener('riffcut-ready',function(){edLoadList()});
-  document.addEventListener('planchanged',function(){edLoadList()});
-  if(window.api)edLoadList();
-  else document.addEventListener('riffcut-ready',function(){edLoadList()});
+  document.addEventListener('riffcut-ready',function(){edLoadList();edAiRefresh()});
+  document.addEventListener('planchanged',function(){edLoadList();edAiRefresh()});
+  if(window.api){edLoadList();edAiRefresh()}
+  else document.addEventListener('riffcut-ready',function(){edLoadList();edAiRefresh()});
+  /* 每次切到剪辑台都刷新一遍 AI 成片（用户要求：去到剪辑台就在最上面看到）。
+     ★ 不能只在加载时拉一次 —— 用户可能在别的页面让 AI 出了新片再回来。 */
+  document.addEventListener('click',function(e){
+    var nav=e.target.closest&&e.target.closest('.nav a[data-page="edit"]');
+    if(nav)setTimeout(edAiRefresh,60);
+  },true);
+  /* AI 渲完会发这两个事件（live.js 的 pollTask 派 renderdone，首页在工具轮次
+     结束后派 riffcut:rendered）。任一到达就刷新左侧 AI 成片列表。 */
+  window.addEventListener('riffcut:rendered',function(){edAiRefresh()});
+  document.addEventListener('renderdone',function(){edAiRefresh()});
+  $('#edRenderBtn') && window.addEventListener('riffcut:exported',function(){edAiRefresh()});
   window.riffcutEdit=ED;
 
   /* 首页「打开剪辑台」卡片调这个：切到剪辑页 + 打开指定工程。
@@ -20164,7 +20748,7 @@ $('#edPreset') && $('#edPreset').addEventListener('change',function(){
       detail:'界面的每个按钮都要经过本机服务，它没起来就只能看、不能干活。'
         +'<br><br>软件会在后台每 3 秒自动重连一次，连上就自动恢复，不用你管。'
         +'<br><br>超过半分钟还不行，把 RiffCut 影创 退出（⌘Q）再打开一次。'
-        +((e&&e.message)?('<br><br><span style="color:#8A92A2">技术细节：'+e.message+'</span>'):''),
+        +((e&&e.message)?('<br><br><span style="color:var(--ink3)">技术细节：'+e.message+'</span>'):''),
       retryText:'马上重连',
       retry:function(){
         return window.api('/api/bootstrap').then(function(){ bootOnce(); return true })

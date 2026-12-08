@@ -179,10 +179,24 @@ async function contactSheet(video, opts = {}) {
   // 固定宽度、高度按 -2 自适应（-2 保证偶数，yuv420p 硬要求）。
   // 不用 pad：force_original_aspect_ratio=decrease 的舍入会让输出偶尔
   // 比 pad 大 1 像素，直接报 "Padded dimensions cannot be smaller than input dimensions"。
-  const vf = `select='${sel}',scale=${tw}:-2:flags=lanczos,setsar=1,tile=${cols}x${rows}:padding=4:margin=4`
+  /* ★ 2026-11-23：每格左上角印上它对应的秒数。
+     以前图墙不标时间，prompt 只说「按顺序自己数」，模型给的问题定位经常偏一格；
+     客户/我们照着改，改错画面。时间码让「第几格 = 第几秒」可核对。 */
+  const texts = Array.from({ length: n }, (_, i) => {
+    const sec = (i * step)
+    return `drawtext=text='${sec.toFixed(1)}s':x=10:y=10:fontsize=22:fontcolor=white`
+      + `:box=1:boxcolor=black@0.55:boxborderw=6:enable='between(n,${i},${i})'`
+  }).join(',')
+  const vf = `select='${sel}',scale=${tw}:-2:flags=lanczos,setsar=1,${texts},tile=${cols}x${rows}:padding=4:margin=4`
   const r = await E.run(P.FFMPEG, ['-hide_banner', '-loglevel', 'error', '-i', video, '-vf', vf, '-frames:v', '1', '-q:v', '3', '-y', out], { timeout: 180_000 })
-  if (!r.ok || !fs.existsSync(out)) throw new Error('拼图墙失败：' + String(r.stderr || '').slice(0, 200))
-  return { path: out, tiles: n, cols, rows, span: dur, step }
+  if (!r.ok || !fs.existsSync(out)) {
+    // 字体不可用等情况下退回「无时间码」版本：宁可少标注，也别让审片整体失败
+    const plain = `select='${sel}',scale=${tw}:-2:flags=lanczos,setsar=1,tile=${cols}x${rows}:padding=4:margin=4`
+    const r2 = await E.run(P.FFMPEG, ['-hide_banner', '-loglevel', 'error', '-i', video, '-vf', plain, '-frames:v', '1', '-q:v', '3', '-y', out], { timeout: 180_000 })
+    if (!r2.ok || !fs.existsSync(out)) throw new Error('拼图墙失败：' + String(r.stderr || '').slice(0, 200))
+    return { path: out, tiles: n, cols, rows, span: dur, step, stamped: false }
+  }
+  return { path: out, tiles: n, cols, rows, span: dur, step, stamped: true }
 }
 
 /**

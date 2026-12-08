@@ -372,7 +372,9 @@ async function loudnorm(inPath, outPath) {
     `loudnorm=I=${LOUD_TARGET_LUFS}:TP=${tp}:LRA=11:print_format=summary`,
     `alimiter=limit=${Math.pow(10, tp / 20).toFixed(4)}:level=disabled`,
   ].join(',')
-  const r = await E.ffmpeg(['-v', 'error', '-y', '-i', inPath, '-vn',
+  // 响度只改音轨；有视频时原样复制视频流，不能把成片压成纯音频 MP4。
+  const r = await E.ffmpeg(['-v', 'error', '-y', '-i', inPath,
+    '-map', '0:v:0?', '-map', '0:a:0', '-c:v', 'copy',
     '-af', filter, '-c:a', 'aac', '-b:a', '192k', outPath], { timeout: 900_000 })
   return r.ok && existsSync(outPath)
 }
@@ -390,7 +392,7 @@ async function finalize(path, opts = {}) {
   const ok = await loudnorm(path, tmp)
   if (!ok) return path
   try {
-    unlinkSync(path)
+    // 同平台 rename 会直接替换目标；不先 unlink 原片，失败时仍保留可用成片。
     renameSync(tmp, path)
   } catch { return tmp }
   if (opts.log) {
@@ -488,14 +490,22 @@ async function addVoiceover(video, voiceFile, opts = {}) {
   const at = Number(opts.at) || 0
   const out = opts.out || join(dirname(video), basename(video, extname(video)) + '_配音' + extname(video))
   const delay = Math.round(at * 1000)
-  // amix 会整体降音量（两路各 -6dB），用 normalize=0 保住原声电平
-  const fc = `[1:a]volume=${vol},adelay=${delay}|${delay}[v];[0:a][v]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
-  const r = await E.run(P.FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', video, '-i', voiceFile,
-    '-filter_complex', fc, '-map', '0:v', '-map', '[a]',
-    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', out], { timeout: 600_000 })
+  const vp = await E.probe(video)
+  const hasAudio = !!(vp && vp.hasAudio)
+  // amix 会整体降音量（两路各 -6dB），用 normalize=0 保住原声电平。
+  // 无原音轨时不能引用 [0:a]；apad + shortest 让配音铺满又不改变视频时长。
+  const fc = hasAudio
+    ? `[1:a]volume=${vol},adelay=${delay}|${delay}[v];[0:a][v]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
+    : `[1:a]volume=${vol},adelay=${delay}|${delay},apad[a]`
+  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', video, '-i', voiceFile,
+    '-filter_complex', fc, '-map', '0:v:0', '-map', '[a]',
+    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
+  if (!hasAudio) args.push('-shortest')
+  args.push(out)
+  const r = await E.run(P.FFMPEG, args, { timeout: 600_000 })
   if (!r.ok) return { ok: false, error: String(r.stderr || '').slice(0, 180) }
   const p = await E.probe(out)
-  return { ok: true, path: out, duration: p.duration }
+  return { ok: true, path: out, duration: p ? p.duration : 0 }
 }
 
 /**
@@ -525,7 +535,14 @@ async function addMusic(video, opts = {}) {
   const vol = opts.volume != null ? Number(opts.volume) : 0.35
   const db = 20 * Math.log10(Math.max(0.01, vol))
   const out = opts.out || join(dirname(video), basename(video, extname(video)) + '_配乐' + extname(video))
-  const fc = `[1:a]volume=${db.toFixed(1)}dB,aloop=loop=-1:size=2e9[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
+  /* ★ 2026-11-23 修：原 filter 写死 [0:a]（视频自带音轨）。纯画面片（AI 用模板
+     做的片常常没音轨）根本没有 0:a，ffmpeg 报 `Stream specifier ':a' matches no
+     streams`，配乐直接失败。检测视频有没有音轨：有就混音，没有就只用音乐轨。 */
+  const vp = await E.probe(video)
+  const hasAudio = !!(vp && vp.hasAudio)
+  const fc = hasAudio
+    ? `[1:a]volume=${db.toFixed(1)}dB,aloop=loop=-1:size=2e9[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
+    : `[1:a]volume=${db.toFixed(1)}dB,aloop=loop=-1:size=2e9[a]`
   const r = await E.run(P.FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', video, '-i', music,
     '-filter_complex', fc, '-map', '0:v', '-map', '[a]',
     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-shortest', out], { timeout: 600_000 })

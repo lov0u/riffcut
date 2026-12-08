@@ -14,6 +14,10 @@ const DEFAULT_SETTINGS = {
   agent_scope: '影创',
   first_run: true,
   version: 1,
+  /* ★ 2026-11-23：默认导出目录。留空 = 落客户目录下的 产出/视频。
+     有值时，「导出成品」默认导到这里；只对人点的导出生效，
+     AI 出的草稿永远落 产出/预览，不受这个设置影响。 */
+  export_dir: '',
 }
 
 const LEVELS = ['只读', '建议', '可整理', '完全托管']

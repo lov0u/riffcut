@@ -15,8 +15,8 @@
      --green/--purple 只作为状态点保留，不再大面积铺色。
    ═══════════════════════════════════════════════════════════════ */
 :root{
-  --bg:#FFFFFF; --card:#FFFFFF; --panel:#FFFFFF;
-  --ink:#14171C; --ink2:#525862; --ink3:#858C97;
+  --bg:#F3F5F8; --card:#FFFFFF; --panel:#FFFFFF;
+  --ink:#14171C; --ink2:#525862; --ink3:#626B78;
   /* 三档线，各管一件事。这是第三轮，前两轮都失败过：
      一档 1.21:1 → 整屏无边界（原状，用户说「白不白灰不灰」）；
      一档 2.14:1 → 每个控件成硬框，界面被切成一块一块（用户说「太清晰了」）；
@@ -33,7 +33,7 @@
   /* 圆角只留三档：4（小控件）/ 8（按钮、输入）/ 12（卡片、面板） */
   --r-lg:12px; --r-md:8px; --r-sm:4px;
   /* 字号只留四档：20 页面标题 / 15 小标题·重点 / 12 正文 / 10.5 微标签 */
-  --f1:20px; --f2:15px; --f3:12px; --f4:12px; --f5:10.5px;
+  --f1:20px; --f2:15px; --f3:12px; --f4:12px; --f5:12px;
   /* 纯白方案：层级交给线，不交给影。所以静态阴影收到极轻（hover 仍要有反馈）。 */
   --sh-1:0 1px 2px rgba(20,23,28,.05);
   --sh-btn:none;
@@ -71,11 +71,14 @@ textarea:hover,select:hover{border-color:#CBD3DF}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]):focus,
 textarea:focus,select:focus{
   outline:none;border-color:#A8C4F8;
-  box-shadow:0 1px 2px rgba(28,38,58,.05),
-             0 8px 22px -6px rgba(37,99,235,.16),
-             0 18px 40px -18px rgba(37,99,235,.18);
+  /* ★ 2026-11-23 修「输入框多了一个蓝框」的真正根因：
+     这里三层 box-shadow（1px 定位影 + 8px/22px 蓝晕 + 18px/40px 蓝晕）
+     在浅底上连成一圈清晰的灰蓝色实线，看起来就像给输入框套了个方框；
+     而外层本身已有容器描边时，就成了「框套框」。
+     现在聚焦只保留一道很浅的光晕，边界由边框颜色表达。 */
+  box-shadow:0 0 0 3px rgba(37,99,235,.10);
   background:#FFFFFF}
-input::placeholder,textarea::placeholder{color:#98A0AF}
+input::placeholder,textarea::placeholder{color:var(--ink3)}
 button{cursor:pointer;border:0;background:none;padding:0}
 .ic{width:20px;height:20px;display:block;flex:0 0 auto}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
@@ -171,7 +174,7 @@ body.side-collapsed .workspace{grid-template-columns:64px minmax(0,1fr)}
 /* 折叠按钮：只留图标本身 —— 无边框、无底色、无阴影（2026-11-17 用户要求）。
    悬浮时靠颜色和一层极淡的圆角底提示可点，不做「实体按钮」那种盒子。 */
 .side-toggle{position:relative;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
-  color:#8A92A2;background:transparent;border:0;
+  color:var(--ink3);background:transparent;border:0;
   transition:background .18s,color .18s,transform .18s}
 .side-toggle .ic{width:18px;height:18px;grid-area:1/1}
 .side-toggle .ic-expand{display:none}
@@ -232,8 +235,8 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
   display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding-top:6px}
 .side-brand .wordmark{width:100%;max-width:174px;height:auto;object-fit:contain;
   display:block;margin-bottom:6px}   /* 按宽度不按高度：新字标 9.16:1，按 24px 高算宽要 220px，侧栏只有 174px 可用，会被裁掉后半截 */
-.side-brand .sl{font-size:var(--f5);color:#7C8494;letter-spacing:.5px}
-.side-brand .by{font-size:var(--f5);color:#5C7FB8}
+.side-brand .sl{font-size:var(--f5);color:var(--ink3);letter-spacing:.5px}
+.side-brand .by{font-size:var(--f5);color:var(--ink2)}
 
 /* ── 会话区（照 DSH：常驻在固定项下面，占满剩余高度）──────────
    侧栏要承载「我之前做过什么」，所以这块必须常驻、可滚动，不能收成抽屉。
@@ -244,7 +247,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
 .sc-head{flex:0 0 auto;display:flex;align-items:center;gap:2px;height:26px;padding:0 5px 0 15px}
 .sc-t{font-size:var(--f5);color:var(--ink3);letter-spacing:1.2px;font-weight:600;flex:1;min-width:0}
 .sc-ic{flex:0 0 24px;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;
-  background:transparent;border:0;color:#96A0B0;padding:0;transition:background .14s,color .14s}
+  background:transparent;border:0;color:var(--ink3);padding:0;transition:background .14s,color .14s}
 .sc-ic svg{width:14px;height:14px}
 .sc-ic:hover{background:var(--hover);color:#39414F}
 .sc-ic.on{background:var(--accent-soft);color:var(--accent-ink)}
@@ -303,7 +306,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
 .sc-item .row b{flex:1 1 auto;min-width:0}
 .sc-item .when{flex:0 0 auto;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .sc-item .more{flex:0 0 auto;display:none;place-items:center;width:18px;height:18px;
-  border-radius:5px;border:0;background:none;color:#98A0AF;cursor:pointer;padding:0;
+  border-radius:5px;border:0;background:none;color:var(--ink3);cursor:pointer;padding:0;
   align-self:center}
 .sc-item:hover .more,.sc-item.on .more,.sc-item .more.on{display:grid}
 .sc-item .more:hover{background:#fff;color:#1E2430;box-shadow:0 1px 2px rgba(20,30,50,.10)}
@@ -317,7 +320,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
   display:none;align-items:center;gap:2px}
 .sc-item .acts{display:none !important}
 .sc-item .act{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;
-  color:#9AA2B1;cursor:pointer;border:1px solid var(--line-c)}
+  color:var(--ink3);cursor:pointer;border:1px solid var(--line-c)}
 .sc-item .act:hover{color:#1E2430;border-color:#E3E8F0;background:#fff}
 .sc-item .act.del:hover{color:#D33B2F;border-color:#F0D2CE}
 .sc-item .act svg{width:12px;height:12px}
@@ -339,7 +342,7 @@ body.side-collapsed .side-brand .sl,body.side-collapsed .side-brand .by{display:
 .conv-menu button.danger:hover{background:#FDF3F2}
 .sc-item .del{position:absolute;right:5px;top:50%;transform:translateY(-50%);
   width:22px;height:22px;border-radius:6px;display:none;place-items:center;
-  background:#FFFFFF;border:1px solid var(--line);color:#98A0AE;padding:0}
+  background:#FFFFFF;border:1px solid var(--line);color:var(--ink3);padding:0}
 .sc-item:hover .del{display:grid}
 .sc-item .del:hover{color:#D33B2F;border-color:#F0D2CE}
 .sc-item .del svg{width:12px;height:12px}
@@ -392,7 +395,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .set-h{font-size:var(--f5);color:var(--ink3);letter-spacing:1.4px;font-weight:600;
   padding:4px 10px 4px}
 /* 这一行说清两个动作，否则用户看到图钉不知道点它会干什么 */
-.set-tip{font-size:10.5px;color:#A6AEBC;line-height:1.5;padding:0 10px 9px}
+.set-tip{font-size:12px;color:var(--ink3);line-height:1.5;padding:0 10px 9px}
 .set-list{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0}
 .set-list::-webkit-scrollbar{width:0}
 /* 一行 = 跳页区 + 图钉区，两个独立点击目标，所以不能整行做成 button */
@@ -434,7 +437,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
    JS 状态（选中素材、播放进度、表单草稿），复制一份等于两套状态互相打架。 */
 .set-right{position:relative;padding:0;display:flex;flex-direction:column;min-height:0}
 .set-x{position:absolute;right:14px;top:14px;width:30px;height:30px;border-radius:8px;
-  display:grid;place-items:center;background:transparent;border:0;color:#8A92A2;
+  display:grid;place-items:center;background:transparent;border:0;color:var(--ink3);
   transition:background .14s,color .14s}
 .set-x svg{width:17px;height:17px}
 .set-x:hover{background:var(--hover);color:#1E2430}
@@ -445,7 +448,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .set-body.is-embed{display:none}
 .set-title{font-size:20px;font-weight:700;color:#1E2430;letter-spacing:.2px}
 .set-desc{margin-top:10px;font-size:14px;line-height:1.72;color:#5A6272;max-width:52ch}
-.set-hint{margin-top:22px;font-size:13px;color:#98A0AE;line-height:1.7}
+.set-hint{margin-top:22px;font-size:13px;color:var(--ink3);line-height:1.7}
 /* 内嵌标题条：必须能退回来，否则进了模块就没有出口（浮层里没有侧栏） */
 .set-embar{flex:0 0 auto;display:none;align-items:center;gap:10px;height:46px;
   padding:0 50px 0 14px;border-bottom:1px solid var(--line);background:#FFFFFF}
@@ -467,7 +470,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
   .set-body{padding:22px 22px 18px}
 }
 
-.pages{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden;background:#FFFFFF}
+.pages{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden;background:var(--bg)}
 .page{position:absolute;inset:0;display:none;flex-direction:column;
   padding:clamp(10px,1.2%,18px);gap:clamp(8px,1.1%,14px);overflow:hidden}
 .page.on{display:flex}
@@ -492,19 +495,6 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
    其余按钮一律无框无底，避免满屏按钮都在抢注意力。 */
 .u-btn.primary,.u-btn.on{background:#2563EB;color:#FFF;border-color:transparent;font-weight:600}
 .u-btn.primary:hover,.u-btn.on:hover{background:#1D4ED8;color:#FFF}
-/* 页签条：把「品牌资产」并进「客户与素材库」，用页签在两者间切换，
-   不再单独占一个一级菜单位。样式跟 u-btn 同一套尺寸语言，只换形态。 */
-.u-tabs{display:flex;gap:2px;flex:0 0 auto;padding:3px;border-radius:8px;
-  background:#F2F5F9;border:1px solid #E7ECF3}
-.u-tabs button{height:28px;padding:0 14px;border:0;border-radius:8px;background:transparent;
-  font-size:var(--f4);color:#5A6473;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
-  transition:background .16s,color .16s,box-shadow .16s;white-space:nowrap}
-.u-tabs button:hover{color:#2C3340}
-.u-tabs button.on{background:#FFFFFF;color:#2C3340;font-weight:600;
-  box-shadow:0 1px 3px rgba(20,30,50,.10)}
-.u-tabs button .ic{width:14px;height:14px}
-.u-tabs .cnt{font-size:10.5px;color:#98A0AE;font-weight:400}
-.u-tabs button.on .cnt{color:#2563EB}
 .u-btn .ic{width:14px;height:14px}
 .u-btn.gold{background:linear-gradient(180deg,#EEF1F6 0%,#E3E8F0 100%);color:#33405A;font-weight:600;border-color:#EFF4FF;
   box-shadow:0 2px 6px rgba(190,145,70,.26),inset 0 1px 0 rgba(255,255,255,.65)}
@@ -512,10 +502,20 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .u-btn.sm{height:26px;padding:0 10px;font-size:var(--f5)}
 .u-btn.dark{background:#252B36;color:#fff;border-color:#252B36;box-shadow:0 2px 8px rgba(37,43,54,.24)}
 .u-btn.dark:hover{background:#3A4252}
-.u-tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);flex:0 0 auto}
-.u-tabs button{color:var(--ink3);font-size:var(--f3);position:relative;padding:0 0 10px;white-space:nowrap}
-.u-tabs button.on{color:var(--ink);font-weight:600}
-.u-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--gold-deep);border-radius:4px}
+/* 页签只保留下划线这一种形态；选中态同时用字重、文字色和下划线表达。 */
+.u-tabs{display:flex;gap:20px;flex:0 0 auto;padding:0;border-bottom:1px solid var(--line);
+  border-radius:0;background:transparent}
+.u-tabs button{position:relative;height:34px;padding:0 0 10px;border:0;border-radius:0;
+  background:transparent;color:var(--ink3);font-size:var(--f3);cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  transition:color .16s}
+.u-tabs button:hover{color:var(--ink)}
+.u-tabs button.on{color:var(--accent-ink);font-weight:600}
+.u-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;
+  background:var(--accent);border-radius:0}
+.u-tabs button .ic{width:14px;height:14px}
+.u-tabs .cnt{font-size:12px;color:var(--ink3);font-weight:400}
+.u-tabs button.on .cnt{color:var(--accent-ink)}
 .u-tag{display:inline-flex;align-items:center;gap:4px;height:21px;padding:0 8px;border-radius:12px;
   background:#F3F5F9;color:#5A6272;font-size:var(--f5);white-space:nowrap}
 .u-tag.gold{background:#EFF4FF;color:#5A6272}
@@ -526,7 +526,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
    于是失败的任务只能用灰的，看上去跟「已完成」一样不显眼。
    红色只给真正的失败用，不要拿它做强调色。 */
 .u-tag.red{background:#FBEDED;color:#B04949}
-.u-tag.gray{background:#F1F3F7;color:#8A92A2}
+.u-tag.gray{background:#F1F3F7;color:var(--ink3)}
 .u-dot{width:7px;height:7px;border-radius:50%;background:#35B26B;display:inline-block;flex:0 0 auto}
 .u-dot.off{background:#C4CAD5}.u-dot.warn{background:#E9A23B}
 .u-field{display:flex;flex-direction:column;gap:6px}
@@ -547,7 +547,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .u-select::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;
   margin-top:-3px;border-right:1.4px solid #9AA2B1;border-bottom:1.4px solid #9AA2B1;
   transform:rotate(45deg);pointer-events:none}
-.u-input .ic,.u-select .ic{width:13px;height:13px;color:#9AA2B1;flex:0 0 auto}
+.u-input .ic,.u-select .ic{width:13px;height:13px;color:var(--ink3);flex:0 0 auto}
 .u-scroll{overflow:auto;scrollbar-width:none;min-height:0}
 .u-scroll::-webkit-scrollbar{display:none}
 .u-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
@@ -606,7 +606,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .v-dialog-wide{width:min(720px,94vw)}
 .v-dhd{display:flex;align-items:center;gap:9px;padding:14px 17px;border-bottom:1px solid var(--line);flex:0 0 auto}
 .v-dhd b{font-size:var(--f2)}
-.v-x{margin-left:auto;width:26px;height:26px;border:0;background:transparent;color:#8A92A2;
+.v-x{margin-left:auto;width:26px;height:26px;border:0;background:transparent;color:var(--ink3);
   font-size:20px;line-height:1;cursor:pointer;border-radius:8px;display:grid;place-items:center}
 .v-x:hover{background:#F2F4F8;color:#3A4252}
 .v-dbd{padding:15px 17px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:11px}
@@ -666,9 +666,9 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .g-task .g-txt{min-width:0}
 .g-task b{display:block;font-size:var(--f4);font-weight:600;color:#2B323D;line-height:1.35;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.g-task .g-sub{display:block;font-size:var(--f5);color:#7C8494;line-height:1.4;margin-top:1px;
+.g-task .g-sub{display:block;font-size:var(--f5);color:var(--ink3);line-height:1.4;margin-top:1px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.g-task .g-t{font-size:var(--f5);color:#7C8494;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.g-task .g-t{font-size:var(--f5);color:var(--ink3);font-variant-numeric:tabular-nums;flex:0 0 auto}
 /* 添加 / 编辑模型：悬浮弹窗 */
 .m-modal{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;
   padding:18px;background:rgba(22,28,40,.34);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
@@ -708,6 +708,30 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
 .m-confirm .m-dialog-ft .u-btn.danger:disabled{opacity:.45;cursor:default;filter:grayscale(.4)}
 .compact .m-dialog{width:min(470px,94vw)}
 .tiny .m-dialog{width:94vw;padding:14px}
+
+/* 键盘焦点不被各组件的 outline:none 吃掉。
+   ★ 2026-11-23 回滚两次：
+     ① 给所有 input/textarea 加 2px outline → 输入框外面多出一圈方角蓝框，
+        且和 10px 圆角对不上（用户截图「输入框多了一个蓝框」）；
+     ② 只留 button 也会在播放按钮、发送按钮上画出同样生硬的方框（第二张截图）。
+   所以：焦点可见性改为「只在会被键盘操作的元素上做温和提示」，
+   按钮类不画细方框，用底色的轻微加深表达；输入类用贴边内环，圆角跟着控件。 */
+a:focus-visible,[tabindex]:focus-visible,[role="button"]:focus-visible{
+  outline:2px solid var(--accent)!important;outline-offset:2px;border-radius:6px}
+button:focus-visible{
+  outline:none!important;
+  box-shadow:0 0 0 2px rgba(37,99,235,.40)!important}
+/* 文本类控件只在「键盘 Tab 进来」时给一道贴边内环，不用外扩 outline：
+   圆角跟着控件走，视觉上还是那个输入框，只是描边变实。 */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus-visible,
+textarea:focus-visible,select:focus-visible{
+  outline:none!important;
+  border-color:var(--accent)!important;
+  box-shadow:0 0 0 3px rgba(37,99,235,.16)!important}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
@@ -1538,7 +1562,7 @@ body.side-collapsed .side-set .ic{flex:0 0 20px}
       detail:'界面的每个按钮都要经过本机服务，它没起来就只能看、不能干活。'
         +'<br><br>软件会在后台每 3 秒自动重连一次，连上就自动恢复，不用你管。'
         +'<br><br>超过半分钟还不行，把 RiffCut 影创 退出（⌘Q）再打开一次。'
-        +((e&&e.message)?('<br><br><span style="color:#8A92A2">技术细节：'+e.message+'</span>'):''),
+        +((e&&e.message)?('<br><br><span style="color:var(--ink3)">技术细节：'+e.message+'</span>'):''),
       retryText:'马上重连',
       retry:function(){
         return window.api('/api/bootstrap').then(function(){ bootOnce(); return true })

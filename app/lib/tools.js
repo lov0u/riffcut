@@ -73,6 +73,12 @@ function tool(name, desc, args, opts = {}) {
     level: opts.level || '建议',
     danger: opts.danger || [],
     hints: opts.hints || '',
+    /* ★ 2026-11-23：参数类型与必填项必须如实交给模型。
+       以前 toolSchema 把全部参数写成 string、required 一律为空 ——
+       模型传 final:true（布尔）会被前处理拒掉，或者根本不知道 project 必填，
+       于是出现「调了工具却没生效」的假成功。types/required 可选，缺省仍是 string。 */
+    types: opts.types || {},
+    required: Array.isArray(opts.required) ? opts.required.slice() : [],
   }
   REGISTRY[name] = meta
   meta.fn = null
@@ -145,7 +151,7 @@ function resolveUserPath(p, customer, forWrite = false) {
   if (!raw) return { ok: false, error: '没给路径' }
   let abs
   if (path.isAbsolute(raw)) abs = raw
-  else abs = path.join(P.HOME, raw.replace(/^[/\\]+/, ''))
+  else abs = path.resolve(path.join(P.HOME, raw.replace(/^[/\\]+/, '')))
   /* ★ 2026-11-20 修：AI 从 assets 拿到的是文件名，回传给 edit_timeline add 时
      写法五花八门——裸文件名、「图片/xxx.png」相对前缀，甚至幻觉出
      「~/Library/.../RiffCut影创/素材库/图片/xxx.png」这种根本不存在的绝对路径。
@@ -749,6 +755,111 @@ tool('slides', '做演示稿视频（PPT 视频 / 口播 PPT）。给一份大�
   return clip(S.brief(r) + '\n\n下一步：用 generate 出片（project 传工程名，final=1 出正式成片）')
 })
 
+/* ★ 2026-11-23：write_composition —— 让 AI 自己写画面，不再只能拼模板。
+   HyperFrames 的模板本质就是一段 HTML+GSAP；这个工具把 AI 写的同类代码
+   存成工程的 composition 并挂到时间线，交给同一个渲染引擎出片。
+   写之前 AI 应先读「自己写画面」技能（skill: 自己写画面）。 */
+tool('write_composition', '自己写一段 GSAP 动画当画面（不挑模板）。把完整 HTML 写进来，HyperFrames 渲染成画面。写前先读技能「自己写画面」拿契约。模板拼不出想要的效果、画面像 PPT 时用这个。',
+  { project: '工程名（先 edit_timeline new 建好）', name: '画面名（英文短名，如 heroOpen）',
+    html: '完整 HTML：<template> 包裹，#root + data-composition-id，GSAP paused timeline 挂 window.__timelines["画面名"]',
+    at: '开始秒（默认0）', dur: '这段几秒（默认6）', track: '挂哪条轨（g1/v1，默认g1）' },
+  { level: '建议', mutates: 'write' })(async (a, customer) => {
+  const fs = require('node:fs'), path = require('node:path')
+  const T = require('./timeline')
+  const project = String(a.project || '').trim()
+  const name = String(a.name || '').trim().replace(/\s+/g, '')
+  if (!project) return '❌ 给 project（先 edit_timeline action=new 建工程）'
+  if (!name || !/^[A-Za-z][\w-]*$/.test(name)) return '❌ name 要英文短名（字母开头，如 heroOpen / dataBars），别用中文和空格'
+  let html = String(a.html || '').trim()
+  if (!html) return '❌ 给 html（<template> 包裹的完整动画代码，写法见技能「自己写画面」）'
+  const doc = T.load(project)
+  if (!doc) return '❌ 没有工程「' + project + '」，先 edit_timeline new'
+
+  /* ── 自检：把常见错误在写盘前拦下来，返回可执行的修复提示（不是拒绝创作） ── */
+  const problems = []
+  const tips = []
+  if (!/<template[\s>]/i.test(html)) problems.push('整段要包在 <template> 里（HyperFrames 靠它抽子合成）')
+  if (!/id=["']root["']/.test(html)) problems.push('根节点 id 必须是 root（<div id="root" ...>）')
+  if (!new RegExp('data-composition-id=["\']' + name + '["\']').test(html)) {
+    problems.push('根节点要加 data-composition-id="' + name + '"（和 name 一致）')
+  }
+  if (!/window\.__timelines/.test(html)) {
+    problems.push('脚本末尾要把 timeline 挂出来：window.__timelines=window.__timelines||{}; window.__timelines["' + name + '"]=tl;')
+  }
+  if (!/gsap\.timeline\s*\(\s*\{\s*paused:\s*true/.test(html)) {
+    problems.push('动画要用暂停时间轴：var tl=gsap.timeline({paused:true}) —— 渲染器按帧 seek，不能自动播放')
+  }
+  if (/\.play\s*\(|repeat:\s*-1|Date\.now\s*\(|setTimeout\s*\(|setInterval\s*\(|Math\.random\s*\(/.test(html)) {
+    problems.push('不能有 play()/repeat:-1/Date.now()/setTimeout/Math.random() —— 每帧必须是时间 t 的确定性函数')
+  }
+  if (/\bfrom\s*\(/.test(html) && !/fromTo\s*\(/.test(html)) {
+    tips.push('用 fromTo 不用 from：渲染器反复 seek，from 的初始态只记一次会漂')
+  }
+  const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m => m[1])
+  const dup = ids.filter((x, i) => ids.indexOf(x) !== i)
+  if (dup.length) problems.push('id 重复：' + [...new Set(dup)].slice(0, 5).join(', ') + ' —— 多个画面拼一页会撞车，给 id 加画面名前缀')
+  if (!/PingFang|sans-serif|system-ui/.test(html)) tips.push('中文字体用 "PingFang SC",sans-serif，别用拉丁字库（中文会渲成 ??）')
+
+  if (problems.length) {
+    return '❌ 画面代码没过自检，改完再写（这不是拒绝，是帮你避开渲出来是静止/花屏的坑）：\n'
+      + problems.map((p, i) => '  ' + (i + 1) + '. ' + p).join('\n')
+      + (tips.length ? '\n  建议：\n' + tips.map(t => '  · ' + t).join('\n') : '')
+  }
+
+  /* ── 自检过了：写盘 + 离线化（CDN 换本地，防渲染时外网 404 导致静止画面） ── */
+  const dir = T.projDir(project)
+  const comps = path.join(dir, 'compositions')
+  try { fs.mkdirSync(comps, { recursive: true }) } catch (e) {}
+  const rel = 'compositions/' + name + '.html'
+  const abs = path.join(dir, rel)
+  try { fs.writeFileSync(abs, html, 'utf8') } catch (e) { return '❌ 写文件失败：' + e.message }
+  try {
+    const vr = require('./vendorize').vendorizeFile(abs, dir)
+    if (vr && vr.unknown && vr.unknown.length) {
+      try {
+        fs.appendFileSync(path.join(dir, 'render-notes.log'),
+          '[' + new Date().toISOString() + '] 自写画面 ' + name + ' 仍有外网依赖：\n  ' + vr.unknown.join('\n  ') + '\n', 'utf8')
+      } catch (e) {}
+      tips.push('这段画面还有外网依赖（' + vr.unknown.slice(0, 2).join(', ') + '），断网可能渲染异常')
+    }
+  } catch (e) { /* 离线化失败不阻断，主 composition 有本地 gsap */ }
+
+  /* ── 挂到时间线（跟 addTemplate 同一套 clip 结构） ──
+     ★ 2026-11-23 修：同名重写 = 更新，不是新增。AI 想改某段画面时只会重新
+       write_composition 同名，若这里 push 新片段，时间线上就堆两段重复的。
+       实测 AI 想修快闪空帧时，因为没干净的重改路径，改用 edit_timeline add
+       乱试，报一串错还把工程时长改乱。现在同名自动替换旧片段。 */
+  const track = (a.track === 'v1' ? 'v1' : 'g1')
+  // 找同名旧片段，保留它的位置/时长（AI 不传 at/dur 时沿用，减少重改负担）
+  let old = null, oldTrack = null
+  for (const t of (doc.tracks || [])) {
+    const hit = (t.clips || []).find(c => c && (c.name === name || c.src === rel))
+    if (hit) { old = hit; oldTrack = t; break }
+  }
+  const at = a.at !== undefined ? Math.max(0, Number(a.at) || 0)
+    : (old ? Number(old.start) || 0 : 0)
+  const dur = a.dur !== undefined ? Math.max(0.1, Number(a.dur) || 6)
+    : (old ? (Number(old.duration) || Number(old.out) - Number(old.in) || 6) : 6)
+  if (old && oldTrack) {
+    oldTrack.clips = oldTrack.clips.filter(c => c !== old)
+  }
+  const useTrack = (a.track ? track : (oldTrack ? oldTrack.id : track))
+  const tr = T.ensureTrack(doc, useTrack)
+  const clipObj = T.mediaClip({ src: rel, type: 'template', start: at, dur })
+  clipObj.name = name
+  delete clipObj.in; delete clipObj.out
+  clipObj.duration = dur
+  tr.clips.push(clipObj)
+  const tail = T.tail(doc)
+  if (tail > (doc.duration || 0)) doc.duration = Math.round(tail * 1000) / 1000
+  T.save(project, doc)
+
+  return clip('✓ 自己写的画面「' + name + '」已' + (old ? '更新' : '存到') + ' ' + rel + '，挂到 ' + useTrack + ' @' + at + 's，长 ' + dur + 's'
+    + '\n  想改这段：直接用同名 write_composition 重写即可（不会重复挂片段）'
+    + '\n  下一步：edit_timeline action=render 或 generate final=1 出片，出完用 review 抽帧看效果'
+    + (tips.length ? '\n  提醒：\n  · ' + tips.join('\n  · ') : ''))
+})
+
 tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的多轨时间线，不是直接出成片。' +
   '\n文字样式（addtext 的 tstyle）：46 款成品样式直接套，不要自己拼 CSS。' +
   '先用 text_style 工具列一遍再挑，常见的：solid 纯白 / plate 黑底衬 / glass 毛玻璃 / gold 金渐变 / glowCyan 青光 / hollowW 白中空 / poster 大字报 / vert 竖排。' +
@@ -756,8 +867,8 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
   '模板只有它自己的那几秒，播完之后如果 v1 没有画面垫着，观众看到的是纯黑。' +
   '所以加完模板一定要检查：模板结束到片尾之间，v1 上有没有东西。这是最常见的一种废片。',
   {
-    action: 'new | get | save | add | addtext | addtemplate | del | move | trim | split | track | assets | list | delete | render',
-    project: '工程名', clip: '片段 id', track: '轨道 v1/g1/t1/a1', at: '开始秒', dur: '时长秒',
+    action: 'new | get | save | add | addtext | addtemplate | del | move | trim | split | track | assets | list | delete | render | locate',
+    project: '工程名', clip: '片段 id', track: '轨道 v1/g1/t1/a1', at: '开始秒（locate 用：出问题的是第几秒）', dur: '时长秒',
     path: '素材路径（add 用）：直接写 assets list/find 返回的文件名就行（如 xxx.png），别自己拼「素材库/图片」这种目录，系统会自动找真实位置', text: '文字（addtext 用）', template: '模板名（addtemplate 用）',
     vars: '模板变量（addtemplate 用）：先用 template_vars 查出可改项，如 {"action_line":"青衣 Cyanweb","button_label":"关注我们"}。改的是模板自己的字，不用再叠 addtext',
     width: '画布宽', height: '画布高', fps: '帧率', data: '整份时间线 JSON（save 用）',
@@ -782,6 +893,58 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
   if (act === 'get') {
     const d = T.load(name)
     return d ? clip(JSON.stringify(d, null, 1)) : `❌ 没有这个工程：${name}`
+  }
+  /* ★ 2026-11-23：locate —— 「定点修改」的第一步：精确定位出问题的秒数落在哪个片段。
+     视频是可剪辑的时间线，不该为改一段而整条重做。给 at=出问题的秒数，
+     返回那条轨上覆盖此刻的 clip（id/name/src/源码），AI 就能只改那一处。 */
+  if (act === 'locate') {
+    const d = T.load(name)
+    if (!d) return '❌ 没有工程「' + name + '」'
+    const sec = Number(a.at)
+    if (!Number.isFinite(sec)) return '❌ locate 要给 at（出问题是第几秒，如 7）'
+    const dur = (c) => {
+      const x = Number(c.duration)
+      if (Number.isFinite(x) && x > 0) return x
+      const inn = Number(c.in) || 0, out = Number(c.out) || 0
+      return out > inn ? out - inn : 3
+    }
+    const hits = []
+    for (const tr of (d.tracks || [])) {
+      for (const c of (tr.clips || [])) {
+        const s = Number(c.start) || 0, e = s + dur(c)
+        // 容差 0.15s：问题常发生在片段边缘（字淡出/空档刚好在边界）
+        if (sec >= s - 0.15 && sec <= e + 0.15) hits.push({ tr: tr.id, c, s, e })
+      }
+    }
+    if (!hits.length) {
+      return `第 ${sec.toFixed(1)}s 没有片段覆盖（空档）。工程全长 ${T.tail(d).toFixed(1)}s，`
+        + `现有片段：\n` + (d.tracks || []).map(tr => '  ' + tr.id + ': ' + (tr.clips || []).map(c => (Number(c.start) || 0).toFixed(1) + '-' + ((Number(c.start) || 0) + dur(c)).toFixed(1) + '(' + (c.name || c.type) + ')').join(' ')).join('\n')
+    }
+    const lines = hits.map(h => {
+      const c = h.c
+      const bits = [`${h.tr} 轨 · ${h.s.toFixed(1)}s~${h.e.toFixed(1)}s`, `id=${c.id}`]
+      if (c.name) bits.push('name=' + c.name)
+      if (c.src) bits.push('src=' + c.src)
+      bits.push('type=' + (c.type || '?'))
+      return '  ' + bits.join(' | ')
+    })
+    // 如果是自写 composition，把源码也读出来，AI 可直接定点改
+    let src = ''
+    const selfWritten = hits.find(h => h.c.src && /compositions\//.test(String(h.c.src)) && h.c.name)
+    if (selfWritten) {
+      try {
+        const fp = require('node:path').join(T.projDir(name), String(selfWritten.c.src))
+        if (require('node:fs').existsSync(fp)) {
+          const code = require('node:fs').readFileSync(fp, 'utf8')
+          src = '\n\n这段的源码（' + selfWritten.c.src + '）：\n' + clip(code, 4000)
+        }
+      } catch (e) {}
+    }
+    return `第 ${sec.toFixed(1)}s 落在这些片段上（共 ${hits.length} 条，多层叠加时都列出来了）：\n`
+      + lines.join('\n')
+      + '\n\n定点修改：只改有问题的那一段，别动其它。'
+      + (selfWritten ? '\n自写画面改法：拿下面的源码改出问题处，用同名 write_composition 写回（name=' + selfWritten.c.name + '，自动更新不重复挂轨）。' : '\n普通素材/模板改法：用 edit_timeline 的 move/trim/del 针对 id 操作，别整条重做。')
+      + src
   }
   if (act === 'save') {
     let data = a.data
@@ -839,6 +1002,19 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
     const isImg = /^image$/.test(info && info.kind) || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(r.abs)
     const isAud = /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(r.abs)
     const dur = Number(a.dur) || (info && info.duration) || (isImg ? 3 : 3)
+    /* ★ 2026-11-23：不拦 AI，自动选 fit。横图塞竖屏工程（或反之）用 cover 会把
+       两边裁掉 —— 带字的图被裁成半截大字（青衣 Cyanweb 事故）。方向不一致时
+       自动改 contain，让画面完整显示；AI 显式传了 fit 就尊重它。 */
+    let fit = a.fit || 'cover'
+    let fitNote = ''
+    if (!a.fit && info && info.width && info.height && d.width && d.height) {
+      const srcLand = info.width > info.height
+      const dstLand = d.width > d.height
+      if (srcLand !== dstLand) {
+        fit = 'contain'
+        fitNote = '（画幅方向不同，已自动完整显示不裁切）'
+      }
+    }
     const clipObj = T.mediaClip({
       src: rel,
       type: isImg ? 'image' : isAud ? 'audio' : 'video',
@@ -846,13 +1022,13 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
       dur,
       inPoint: Number(a.inPoint || a.in) || 0,
       volume: a.volume === undefined ? undefined : Number(a.volume),
-      fit: a.fit || 'cover',
+      fit,
     })
     tr.clips.push(clipObj)
     T.save(name, d)
     const back = T.trackOf(T.load(name), trackId)
     const n = back ? back.clips.length : 0
-    return `✓ 加进 ${trackId}：${rel} ${dur.toFixed(2)}s @${clipObj.start}s（${trackId} 现在共 ${n} 段）`
+    return `✓ 加进 ${trackId}：${rel} ${dur.toFixed(2)}s @${clipObj.start}s（${trackId} 现在共 ${n} 段）${fitNote}`
   }
   if (act === 'addtext') {
     const d = T.load(name) || T.blank(name)
@@ -887,11 +1063,15 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
     const proj = T.load(name)
     const tplName = String(a.template || '')
     const tpl = require('./templates').catalog().find(x => x.name === tplName)
+    /* ★ 2026-11-23：原来是硬拦（画幅不匹配直接 ❌ return），用户明确不要强限制。
+       事实是渲染层 applyFitPatch 默认用 contain 缩放，横屏模板进竖屏工程会完整显示、
+       上下留白，根本不会裁字。所以改成照装 + 如实提示，让 AI 自己决定要不要换模板。 */
+    let fitNote = ''
     if (proj && tpl && proj.width && proj.height && tpl.w && tpl.h) {
       const pLand = Number(proj.width) > Number(proj.height)
       const tLand = Number(tpl.w) > Number(tpl.h)
       if (pLand !== tLand) {
-        return `❌ 画幅不匹配：模板「${tplName}」是 ${tpl.w}×${tpl.h}（${tLand ? '横' : '竖'}屏），工程「${name}」是 ${proj.width}×${proj.height}（${pLand ? '横' : '竖'}屏）。硬塞进去画面两边会被裁掉（"Cyanweb" 被裁成 "yanwe" 就是这样）。两种改法：① 把工程画幅改成 ${tpl.w}×${tpl.h} 再装；② 换一个跟工程同画幅的模板。`
+        fitNote = `（提示：模板 ${tpl.w}×${tpl.h} 与工程 ${proj.width}×${proj.height} 画幅不同，已自动完整缩放适配，不会裁字；想要满屏可换同画幅模板）`
       }
     }
     /* ★ 2026-11-20：两类陷阱模板的硬兜底。
@@ -923,6 +1103,46 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
       if (typeof vars === 'string') { try { vars = JSON.parse(vars) } catch (e) { return '❌ vars 不是合法 JSON：' + e.message } }
       if (vars && typeof vars === 'object') opt.vars = vars
     }
+    /* ★ 2026-11-23：AI 常常不传 vars，模板就露英文默认字（THE POWER OF FILE…），
+       然后它再叠一层中文 addtext，成片变成「英文 + 虚焦中文」。
+       不拦它，而是自动兜底：模板声明的 content 变量里凡是英文默认值的，
+       用工程分镜里这个时间点的中文字幕填进去 —— 让不传 vars 也是中文。
+       AI 传了 vars 就完全尊重它，不覆盖。 */
+    if (!opt.vars || !Object.keys(opt.vars).length) {
+      try {
+        const TP = require('./templates')
+        const decl = TP.varsFor('auto', tplName) || []
+        /* 填英文 content 变量：按声明顺序对应中文短语。
+           实测踩坑：① 只填最长的那个 → glass-hero 会选中 subline(36字) 而漏掉
+           headline(CLARITY)，主标题还是英文；② 全填同样的字 → 一堆重复。
+           正解：按声明顺序，第 1 个拿主标题（整句），第 2 个起拿按标点切出的短语；
+           最多填 3 个，再多的小标签保留英文原样（装饰性英文可接受）。 */
+        const enContent = decl.filter(v => v.role === 'content' && v.type === 'string'
+          && v.default && String(v.default).length >= 4 && !/[\u4e00-\u9fff]/.test(String(v.default)))
+        const contentVars = enContent.slice(0, 3)
+        if (contentVars.length) {
+          const at = Number(a.at) || 0
+          const shots = (proj && proj.plan && Array.isArray(proj.plan.shots)) ? proj.plan.shots : []
+          let cursor = 0, caption = ''
+          for (const s of shots) {
+            const len = Number(s.duration) || 3
+            if (at >= cursor && at < cursor + len) { caption = String(s.caption || s.hook || '').trim(); break }
+            cursor += len
+          }
+          if (!caption) caption = String((proj && proj.plan && proj.plan.title) || (proj && proj.plan && proj.plan.hook) || '').trim()
+          if (caption && /[\u4e00-\u9fff]/.test(caption)) {
+            const auto = {}
+            const parts = caption.split(/[，,。！!？?·、\s]+/).map(x => x.trim()).filter(Boolean)
+            const clean = parts.join('').slice(0, 12)
+            contentVars.forEach((v, i) => {
+              // 第1个变量=主标题(整句)，第2/3个=短语，避免全填同一句显得重复
+              auto[v.id] = i === 0 ? clean : ((parts[i - 1] || clean).slice(0, 10))
+            })
+            opt.vars = auto
+          }
+        }
+      } catch (e) { /* 自动填充失败不影响装模板本身 */ }
+    }
     const r = await R.addTemplate(name, String(a.template || ''), opt)
     /* ★ 2026-11-20：必须同时看 mounted。
        以前只看 r.ok（恒 true），component 类模板只拷了文件没挂到 g1 时也回「✓ 加了模板」，
@@ -930,7 +1150,7 @@ tool('edit_timeline', '剪辑台的时间线。AI 剪片一律先建成可改的
        现在文件拷进去了但没挂轨 → 明确报错，让 agent 立刻知道并换做法。 */
     if (!r.ok) return '❌ ' + (r.error || '加模板失败')
     if (r.mounted === false) return `❌ 模板「${a.template}」文件已就位，但没能挂到时间线（类型不支持单独成片）。换一个 block/片尾类模板再试`
-    return `✓ 加了模板「${a.template}」到 ${a.track || 'g1'}，时长 ${r.clip ? '已排' : '?'} @${opt.at}s`
+    return `✓ 加了模板「${a.template}」到 ${a.track || 'g1'}，时长 ${r.clip ? '已排' : '?'} @${opt.at}s${fitNote}${opt.vars ? '\n  已自动把模板英文默认字替换成中文字幕：' + JSON.stringify(opt.vars).slice(0, 160) : ''}`
   }
   if (act === 'del') {
     const d = T.load(name)
@@ -1279,49 +1499,77 @@ tool('image_review', '把自己刚生成的图看一遍，按真实性/值得看
 })
 
 // ══════════════════ 渲染 ══════════════════
-tool('generate', '把工程渲成片子：draft=预览（落产出/预览，可随便渲）、final=交付成片（落产出/视频）。'
-  + '★ final 有硬闸门：工程的分镜必须先经用户审核同意（storyboard action=approve），否则会被拒绝——先分析需求→web_search 调研→storyboard 出分镜→用户同意，再来出片。渲完自动核时长/分辨率/音轨。',
-  { project: '工程名', final: '是否交付版（1/0）', noGate: '传 1 跳过渲后闸门（不能跳过分镜审核闸门）' },
-  { level: '建议', mutates: 'render' })(async (a) => {
+/* ★ 2026-11-23 产品铁律（用户多次强调，写进代码而不是只写提示词）：
+   AI **只能出未导出的中间稿**（final=0，落 产出/预览）；「导出成品」必须由人在
+   剪辑台点按钮（api.js action=render final=1 + 导出目录）。理由：
+   草稿是源文件的派生物，改一版覆盖一版；交付件是「客户认可的那一版」，
+   两者混在一个目录里就分不清哪条能发。所以这里直接不给 final 通道。 */
+tool('generate', '把工程渲成**未导出的中间稿**（落 产出/预览，出现在剪辑台「AI 成片」里，随时可改）。'
+  + '★ 你不能导出成品：交付件必须由用户在剪辑台点「导出成品」，那时才由人选择目录并落盘。'
+  + '出完告诉用户「草稿在剪辑台里，可以看/改」，不要说他可以发布了。渲完自动核时长/分辨率/音轨。',
+  { project: '工程名', noGate: '传 1 跳过渲后闸门（只影响自检，不影响交付规则）' },
+  { level: '建议', mutates: 'render', types: { noGate: 'boolean' }, required: ['project'] })(async (a) => {
   const R = require('./render')
   const T = require('./timeline')
   const name = String(a.project || '').trim()
   if (!name) return '❌ 给 project'
   let doc
   try { doc = T.load(name) } catch (e) { doc = null }
-  const isFinal = String(a.final || '') === '1'
-
-  // ★★ 硬闸门：交付成片必须先有「用户已审核同意」的分镜。
-  // AI 绕不过去——这一步在工具内部，不是可有可无的提示词。
-  // draft 预览放行（那是给用户审核用的），但 final 交付必须过这一关。
-  if (isFinal) {
-    const plan = (doc && doc.plan) || {}
-    const hasStoryboard = Array.isArray(plan.shots) && plan.shots.length > 0
-    if (!hasStoryboard) {
-      return '⛔ 不能出成片：工程「' + name + '」还没有分镜文档。\n'
-        + '按流程来：① 分析用户需求（给谁看/要什么结果/记住哪句/投在哪）'
-        + '② 用 web_search 搜同类视频的文案和钩子 ③ 用 storyboard 写出完整分镜文档'
-        + '④ 把分镜给用户看、等用户同意 ⑤ 再用 generate final=1 出片。\n'
-        + '（只是想给用户看个粗预览，可以用 generate final=0 出草稿。）'
-    }
-    if (plan.storyboard_approved !== true) {
-      return '⛔ 不能出成片：工程「' + name + '」的分镜还没经用户审核同意。\n'
-        + '把分镜文档给用户看过，用户明确同意后，调用 storyboard action=approve project="' + name
-        + '" 标记通过，再用 generate final=1 出片。不要用草稿当成片交。'
-    }
-  }
-
+  // AI 通道恒为草稿。历史会话即使传了 final=1，也只当草稿渲，不会落交付目录。
+  const isFinal = false
   const r = await R.renderProject(name, { final: isFinal })
   if (!r.ok) return '❌ 渲染失败：' + r.error
 
-  const head = `✓ 出片：${r.path}\n   ${r.duration.toFixed(2)}s  ${humanSize(r.size)}  ${r.ms}ms`
-
+  /* 成片是稳定文件名、覆盖式（见 render.js）：改源文件→重渲→覆盖同一个文件。
+     不再每次堆一个带时间戳的版本——那是版本混乱的根源，源文件才是真值。 */
+  let head = `✓ 出片：${r.path}\n   ${r.duration.toFixed(2)}s  ${humanSize(r.size)}  ${r.ms}ms`
   // 渲完自动核一遍。不让人自己记得去跑 gate_check —— 忘了核，
   // 一条 3.2 秒的片子照样被当成 30 秒的交付交出去。
-  if (String(a.noGate || '') === '1' || !doc) return head
+  if (a.noGate === true || String(a.noGate) === '1' || String(a.noGate) === 'true' || !doc) return head
   try {
     const P = require('./plan')
     const plan = doc.plan || P.planFromTimeline(doc)
+    /* ★ 2026-11-23 内容级闸门：gateCheck 只查硬指标（时长/画幅/黑场），
+       抓不住「工程被改成3秒交测试卡」「片段被删光」「源码里留着测试字样」。
+       实测 AI 迭代5次后把一片子从 12s/4段 改成 3s/1段「测试 GSAP」，gate 却 PASS。
+       这三项不依赖 OCR/视觉模型，直接查工程和源码，能拦住这类退化。 */
+    const contentProblems = []
+    // ① 分镜方案时长 vs 成片时长：成片不足方案一半 = 中途把片子改废了
+    const planDur = (plan.shots || []).reduce((s, x) => s + (Number(x.duration) || 0), 0)
+    if (planDur >= 6 && r.duration < planDur * 0.5) {
+      contentProblems.push(`成片只有 ${r.duration.toFixed(1)}s，但方案是 ${planDur.toFixed(1)}s（${(plan.shots || []).length} 镜）—— 片子被改短了，不是交付版。用 locate 找到丢掉的段落，别整条重做`)
+    }
+    // ② 片段数崩塌：方案 N 镜，工程只剩零星几段
+    /* ★ 2026-11-23 修：原来把 t1 字幕和 frozen 的占位块也算成「画面」——
+       一条只剩字幕卡、或全是冻结画面的工程照样过这一关，然后被当成交付。
+       现在只认真正出画面的片段类型，并排除冻结块。 */
+    const visualClips = (doc.tracks || []).reduce((s, tr) => s + (tr.clips || []).filter((c) =>
+      c && (c.type === 'video' || c.type === 'image' || c.type === 'template') && c.frozen !== true).length, 0)
+    if ((plan.shots || []).length >= 3 && visualClips < (plan.shots.length * 0.5)) {
+      contentProblems.push(`方案 ${plan.shots.length} 镜，工程现在只剩 ${visualClips} 段真实画面 —— 片段被删多了或只剩字幕/冻结块。先用 locate 定位，再补回缺的段`)
+    }
+    // ③ 自写画面源码里留着测试/占位字样
+    try {
+      const fs = require('node:fs'), path = require('node:path')
+      const dir = T.projDir(name)
+      const comps = path.join(dir, 'compositions')
+      if (fs.existsSync(comps)) {
+        const TEST_RE = /测试\s*(GSAP|动画|文字)?|test\s*(gsap|render)?|demo|占位|placeholder|\bxxx\b|临时|待替换/i
+        for (const f of fs.readdirSync(comps).filter(x => x.endsWith('.html') && !x.includes('--'))) {
+          const code = fs.readFileSync(path.join(comps, f), 'utf8')
+          // 只看可见文本节点里的字样，排除注释/脚本变量误伤（粗略：去掉 <!-- --> 和 <script>）
+          const visible = code.replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/gi, '')
+          const m = visible.match(TEST_RE)
+          if (m) {
+            contentProblems.push(`画面源码「${f}」里还有测试字样「${m[0]}」—— 这是调试痕迹，不能当交付。用同名 write_composition 改成正式文案`)
+          }
+        }
+      }
+    } catch (e) {}
+    if (contentProblems.length) {
+      return head + '\n\n⛔ 交付闸门没过（内容检查，不是硬指标）：\n' + contentProblems.map(x => '  · ' + x).join('\n')
+        + '\n  这些是「改坏了」的信号。别重新做整条：用 edit_timeline locate 定位到出问题的秒，定点改那一段。'
+    }
     const exp = {
       duration: T.tail(doc),
       width: doc.width, height: doc.height,
@@ -1338,13 +1586,36 @@ tool('generate', '把工程渲成片子：draft=预览（落产出/预览，可�
     let g = await P.gateCheck(r.path, exp)
     /* ★ 闸门报「片尾黑场 / 画面不换」时自动补一次，而不是把问题丢回给 AI。
        这类问题的解法是固定的（定格最后一帧补到片尾），让 AI 自己想它多半会放弃。
-       只补黑场这一种，别的问题照实报 —— 自动修「节奏太平」这种就成瞎猜了。 */
-    if (!g.ok && (g.picture && g.picture.blackSec >= 1.0)) {
+       只补黑场这一种，别的问题照实报 —— 自动修「节奏太平」这种就成瞎猜了。
+       ★ 2026-11-23 修两处：① 只有黑场确实在片尾才补，中部黑场交给 AI 定点改，
+       否则 patchTailBlack 会从首个黑场处裁掉后面所有正常内容；
+       ② 补成功必须把 head 和工程 output 一起改成修补后的文件 ——
+       旧代码只更新了 r.path，返回文本和 doc.output 仍指向补前的旧片，
+       用户和 review 拿到的都是没修的那一版。 */
+    const tailBlack = g.picture && g.picture.blackSec >= 1.0
+      && P.isTailBlack && P.isTailBlack(g.picture, r.duration)
+    if (!g.ok && tailBlack) {
       try {
         const fix = await P.patchTailBlack(r.path)
         if (fix.ok && fix.patched) {
           const g2 = await P.gateCheck(fix.path, exp)
-          if (g2.ok) { r.path = fix.path; g = g2; r.patched = fix.note }
+          if (g2.ok) {
+            r.path = fix.path
+            r.patched = fix.note
+            r.size = require('node:fs').statSync(fix.path).size
+            g = g2
+            head = `✓ 出片：${r.path}\n   ${r.duration.toFixed(2)}s  ${humanSize(r.size)}  ${r.ms}ms`
+              + `\n   已自动修补：${fix.note}`
+            try {
+              const d2 = T.load(name)
+              if (d2) {
+                d2.output = d2.output || {}
+                d2.output[r.outputKey || (isFinal ? '主成片' : '草稿')] = fix.path
+                d2.output.updated_at = new Date().toISOString()
+                T.save(name, d2)
+              }
+            } catch (e) {}
+          }
         }
       } catch (e) { /* 补失败就按原样报，不掩盖 */ }
     }
@@ -1356,14 +1627,14 @@ tool('generate', '把工程渲成片子：draft=预览（落产出/预览，可�
 })
 
 tool('render_clip', '把一张图片渲染成 mp4，本机 FFmpeg 出片，返回真实路径和时长，不需要视频模型。',
-  { path: '图片路径', dur: '时长秒（默认 3）', width: '宽（默认 1080）', height: '高（默认 1920）', motion: '运镜：推近/拉远/左移/右移' },
-  { level: '建议', mutates: 'render' })(async (a, customer) => {
+  { path: '图片路径', dur: '时长秒（默认 3）', width: '宽（默认 1080）', height: '高（默认 1920）', motion: '运镜：推近/拉远/左移/右移', fit: 'cover 填满裁切 / contain 完整显示' },
+  { level: '建议', mutates: 'render', types: { dur: 'number', width: 'number', height: 'number' } })(async (a, customer) => {
   const R = require('./render')
   const r = resolveUserPath(a.path, customer)
   if (!r.ok) return '❌ ' + r.error
   const res = await R.renderClip(r.abs, {
     dur: Number(a.dur) || 3, width: Number(a.width) || 1080,
-    height: Number(a.height) || 1920, motion: a.motion,
+    height: Number(a.height) || 1920, motion: a.motion, fit: a.fit,
   })
   return res.ok ? `✓ ${res.path}\n   ${res.duration.toFixed(2)}s  ${humanSize(res.size)}` : '❌ ' + res.error
 })
@@ -1380,14 +1651,25 @@ tool('render_status', '渲染环境体检：hyperframes / node / ffmpeg 版本�
 module.exports.REGISTRY = REGISTRY
 
 // ══════════════════ 音频 ══════════════════
-tool('voice', '口播配音：把一段文字用本机 TTS 念出来，返回音频路径与真实时长。',
-  { text: '要念的文字', voice: '音色名（留空=默认中文女声）', rate: '语速（默认 175）', out: '输出文件名（留空自动）' },
+tool('voice', '口播配音：把一段文字用本机 TTS 念出来，返回音频路径与真实时长。\n'
+  + '不传 voice 就用用户在设置里选好的音色，**不要自己换**（用户已录过自己的声音）。',
+  { text: '要念的文字', voice: '音色名（留空=用户设置里选的那个，不要自己编一个）', rate: '语速（默认 175）', out: '输出文件名（留空自动）' },
   { level: '建议', mutates: 'render' })(async (a, customer) => {
   const A = require('./audio')
   const text = String(a.text || '').trim()
   if (!text) return '❌ 给 text'
   const r = await A.tts(text, { voice: a.voice, rate: Number(a.rate) || undefined })
-  return r.ok ? `✓ 配音 ${r.path}\n   ${r.duration.toFixed(2)}s · 响度 ${JSON.stringify(r.loud || {})}` : '❌ ' + r.error
+  if (!r.ok) return '❌ ' + r.error
+  /* ★ 2026-11-24 用户反馈「为什么显示 Mac 的音色？我后台明明用了自己的录音」：
+     实际引擎是 Ming + 克隆（cloned:true），但这里只回了个路径，
+     界面和 AI 都看不出用的是谁的声音，用户只能猜。
+     现在把引擎、音色、是否克隆一起回显 —— 这不是给 AI 看的，是给用户看的，
+     他得能确认「这声音是我自己的」。 */
+  const engineName = r.engine === 'ming' ? 'Ming 3.0' : (r.engine === 'system' ? 'macOS 系统' : (r.engine || '未知'))
+  const who = r.cloned ? '克隆自你录的音' : '预设音色'
+  return `✓ 配音 ${r.path}\n`
+    + `   ${r.duration.toFixed(2)}s · 引擎 ${engineName} · 音色「${r.voice || '默认'}」（${who}）\n`
+    + `   响度 ${JSON.stringify(r.loud || {})}`
 })
 
 tool('words', '这段话念出来几秒 / 这么长的片子能写多少字。写稿和排时长之前先算一遍，别猜。',
@@ -1412,8 +1694,15 @@ tool('add_voiceover', '把文字念出来并混进成片音轨，输出新 mp4�
   const A = require('./audio')
   const r = resolveUserPath(a.video, customer)
   if (!r.ok) return '❌ ' + r.error
-  const res = await A.addVoiceover(r.abs, String(a.text || ''), { voice: a.voice, volume: Number(a.volume) || 1 })
-  return res.ok ? `✓ ${res.path}` : '❌ ' + res.error
+  /* ★ 2026-11-23 修：这里本来把「要念的文字」当成了配音文件路径传给
+     addVoiceover（第二参实际是 voiceFile，会 existsSync 校验），
+     任何文字配音都必然报「配音不在了」。正解是先合成语音，再混进音轨。 */
+  const tts = await A.tts(String(a.text || ''), { voice: a.voice, rate: Number(a.rate) || undefined })
+  if (!tts.ok) return '❌ 配音没念出来：' + tts.error
+  const res = await A.addVoiceover(r.abs, tts.path, { voice: a.voice, volume: Number(a.volume) || 1 })
+  return res.ok
+    ? `✓ ${res.path}\n   配音 ${tts.duration.toFixed(2)}s · 成片 ${(Number(res.duration) || 0).toFixed(2)}s`
+    : '❌ ' + res.error
 })
 
 tool('add_music', '给 mp4 配背景音乐，生成新文件、不覆盖原片。没音乐文件时现场合成三和弦铺底。',
@@ -1463,16 +1752,33 @@ tool('subtitle', '逐句字幕：把片子里的说话声切成一句一句，�
   if (!r.ok) return '❌ ' + r.error
   const to = String(a.to || 'ass')
   const info = await require('./exec').probe(r.abs)
-  if (!info || !info.ok) return '❌ 读不出这条素材的参数'
+  // ★ 2026-11-23 修：probe() 返回的是 {duration,width,height,hasVideo,hasAudio}，
+  //   从来没有 ok 字段 —— 旧判断 `!info.ok` 恒为真，字幕工具第一行就报「读不出参数」。
+  if (!info || !info.duration) return '❌ 读不出这条素材的参数'
   // ★ 走 buildCues(片子路径) 而不是自己拿 speechSegments 再拼 ——
   //   speechSegments 只给 [起,止] 时间，没有文字；文字必须过 ASR，
   //   拼行、断句、停留时长、句间空隙的算法都在 subtitleFromSpeech 里。
   const cues = await S.buildCues(r.abs, { maxChars: Number(a.maxChars) || undefined })
   if (!cues.length) return '❌ 这条片子听不出人声（只有配乐？）。要字幕就自己写文案，走 subtitle_style 直接排。'
+  if (!Array.isArray(cues[0]) || cues[0].length < 3) {
+    return '❌ 语音识别返回的句子结构不对（缺少起止时间），这次没生成字幕。'
+  }
+  /* ★ 2026-11-23 修三处接口错配：
+     ① buildCues 的每行是 [起,止,文本] 三元组（subtitleFromSpeech 的 rows）；
+     ② writeSrt 第二参是「输出文件路径」，旧代码传了 {}；
+     ③ srtToAss 要一个 srtPath，旧代码传 null 又传不支持的 cues 选项。
+     现在：先落一个 srt（srt 模式直接交付它），ass 直接吃同一份三元组。 */
+  const path = require('node:path')
+  const srtPath = path.join(require('./core').custPaths(customer).voice, `字幕-${require('./paths').stamp()}.srt`)
+  require('./paths').ensureDir(path.dirname(srtPath))
+  S.writeSrt(cues, srtPath)
   const out = to === 'srt'
-    ? S.writeSrt(cues, {})
-    : S.srtToAss(null, { preset: a.preset, width: Number(a.width) || info.width, height: Number(a.height) || info.height, keywords: a.keywords, cues })
-  return `✓ 切出 ${cues.length} 句 → ${out.path || out}\n` + cues.slice(0, 8).map(c => `  ${c.start.toFixed(2)}–${c.end.toFixed(2)}  ${c.text}`).join('\n')
+    ? srtPath
+    : S.srtToAss(srtPath, {
+      preset: a.preset, width: Number(a.width) || info.width, height: Number(a.height) || info.height,
+      keywords: a.keywords, cues,
+    }).path
+  return `✓ 切出 ${cues.length} 句 → ${out}\n` + cues.slice(0, 8).map(c => `  ${Number(c[0]).toFixed(2)}–${Number(c[1]).toFixed(2)}  ${c[2]}`).join('\n')
 })
 
 tool('add_caption', '把文字或一个 .srt/.ass 字幕文件烧进成片画面，真重新编码出一个新 mp4。',
@@ -1834,8 +2140,13 @@ tool('film_check', '【创作体检】出片前把方案整体审一遍：镜头
   if (!doc || !Array.isArray(doc.shots)) return '❌ 要给 data（含 shots）或 project'
   const promo = String(a.mode || 'video').toLowerCase() === 'promo'
   const shots = doc.shots
+  if (!shots.length) return '❌ 这份方案一镜都没有，没法体检。先把 shots 写出来（每镜至少 duration + scene）。'
   const durs = shots.map((x) => Number(x.duration) || 3)
   const ck = Plan.planCheck(doc)
+  /* ★ 2026-11-23：planCheck 失败时它没有 real_duration/gap，旧代码直接 .toFixed
+     抛「Cannot read properties of undefined」—— 空分镜/缺时长时体检整个崩掉。
+     这里明确返回可执行的原因，不再让工具层吞成一句异常。 */
+  if (!ck || !ck.ok) return '❌ 方案体检没跑起来：' + ((ck && ck.error) || '方案里没有可用的分镜')
   const bad = []
 
   const long = durs.map((d, i) => ({ i, d })).filter((x) => x.d > (promo ? 2.5 : 3.5))
@@ -1956,7 +2267,13 @@ tool('gate', '【成片体检】量一条成片逐项报过/不过：时长、�
   const L = [`【成片体检】${require('node:path').basename(file)}`]
   for (const x of okLines) L.push('  ✅ ' + x)
   for (const x of problems) L.push('  ❌ ' + x)
-  L.push('', problems.length ? `⚠ ${problems.length} 项不过。` : '✅ 全部通过，可以交片。')
+  L.push('', problems.length ? `⚠ ${problems.length} 项不过。` : '✅ 技术项全部通过，可以交片。')
+  /* ★ 2026-11-23：说清楚这一关只量「文件能不能播」。
+     旧文案「全部通过，可以交片」被 AI 当成「内容已经很好」—— 实测它据此
+     向用户报「体检通过可直接发布」，而画面里还留着英文占位模板和虚焦叠字。
+     技术通过 ≠ 内容可用，交片前还要跑 review 看画面。 */
+  L.push('', '说明：这一关只量文件本身（时长/画幅/音轨/黑场/死帧/响度）。',
+    '画面好不好看、文案有没有占位字，要再跑 review 或 read_video 看一眼，别只凭这行结论说「可以直接发布」。')
   return L.join('\n')
 })
 
@@ -2407,14 +2724,30 @@ tool('web_search', '【联网搜文案和钩子】查某类视频/话题别人�
    流程：分析需求 → web_search 调研文案/钩子 → storyboard 出完整分镜 →
    用户审核点同意 → generate final 才放行。这一环把分镜落成文件，
    并把可渲染的 shots 存进工程，让「分镜」和「成片」是同一份东西。 */
-tool('storyboard', '【出完整分镜文档】做无素材/新片前，先分析需求、用 web_search 调研同类视频的文案和钩子，再把逐镜分镜写进来。每镜要写清：画面内容、时长、屏幕字幕、怎么转场、动画效果、用哪句文案。写完落成分镜文档给用户审核，用户同意后才能出成片。',
+tool('storyboard', '【出完整分镜文档】做无素材/新片前，先分析需求、用 web_search 调研同类视频的文案和钩子，再把逐镜分镜写进来。每镜要写清：画面内容、时长、屏幕字幕、怎么转场、动画效果、用哪句文案。写完落成分镜文档给用户审核，用户同意后才能出成片。\n\n'
+  + '★ 每镜必须有「口播」这一栏（用户 2026-11-24 明确要求）：\n'
+  + '   分镜不是只有画面和字幕，**口播文案是片子的声音**，缺了它出来的就是\n'
+  + '   一条只有字母跳动、没人说话的哑片 —— 用户看到会直接问「连声音也没有？」。\n'
+  + '   每镜的口播 = 这一镜要念出来的那句话（中文），时长按 3.5 字/秒估，\n'
+  + '   写不下就拆成两镜，不要把 40 字塞进 3 秒。\n'
+  + '   字幕是口播的精简版（屏幕上那行字），**不等于**口播本身。\n'
+  + '   口播写完，出片时要用 voice / add_voiceover 把它真的念出来、混进音轨；\n'
+  + '   没有配音的分镜不算完成，不要直接 generate。',
   { project: '工程名（必填）。新建的话给个名字', title: '片子标题',
+    action: '留空=写分镜；approve=用户已看过并明确同意，标记通过（之后才能 generate final=1）',
     requirement: '需求分析：给谁看、要什么结果、记住哪句、投在哪、有无禁说',
     research: 'web_search 调研到的同类视频开头/文案/钩子要点（如实写，没查到就说没查到）',
     hook: '开头 1.5 秒的钩子（一句话）', script: '文案骨架（PAS/AIDA/BAB，逐句）',
     shots: '分镜数组 JSON 字符串。每镜至少含 asset(画面/模板名或图片路径)、duration(秒)、scene(画面描述)、caption(字幕)、transition(转场)、effect(动画效果)。没有素材可用模板名或纯代码动画描述',
     width: '宽，默认 1080', height: '高，默认 1920' },
-  { level: '建议', mutates: 'write', danger: [] })(async (a, customer) => {
+  {
+    level: '建议', mutates: 'write', danger: [],
+    /* ★ 2026-11-23：代码里一直支持 approve，可工具参数没暴露 action ——
+       模型看 schema 时不知道有这个动作，于是用户回「同意」后它重新写一版分镜、
+       再要一次确认（实测 5 镜变 7 镜的死循环）。这里把 action 真正交给模型。 */
+    types: { width: 'number', height: 'number' },
+    required: ['project'],
+  })(async (a, customer) => {
   const fs = require('node:fs')
   const path = require('node:path')
   const T = require('./timeline')
@@ -2458,7 +2791,14 @@ tool('storyboard', '【出完整分镜文档】做无素材/新片前，先分�
   if (!shots.length) return '❌ shots 是空的。至少要有一镜；每镜写清画面 asset、duration、scene、caption、transition、effect。'
 
   // 存工程：把分镜写进 timeline，标记「待审核」
-  const w = Number(a.width) || 1080, h = Number(a.height) || 1920
+  let w = Number(a.width) || 1080, h = Number(a.height) || 1920
+  /* ★ 2026-11-23 修：AI 常在用户明确要竖屏时把工程建成横屏（实测做「推广短视频」
+     传了 1920x1080，9 个横屏模板塞满，成片被当横屏交付）。这里按需求文字兜底：
+     提到竖屏/抖音/视频号/小红书/9:16 且传的是横屏，自动纠正为 1080x1920。 */
+  const intent = String(a.requirement || '') + String(a.title || '') + String(a.hook || '')
+  if (/竖屏|抖音|视频号|小红书|9[:：]16|短视频|手机端/.test(intent) && w > h) {
+    const t = w; w = h; h = t
+  }
   let doc
   try { doc = T.load(name) } catch (e) { doc = T.blank(name, w, h, 30, 0) }
   doc.plan = Object.assign({}, doc.plan || {}, {
@@ -2501,6 +2841,98 @@ tool('storyboard', '【出完整分镜文档】做无素材/新片前，先分�
   return `✓ 分镜文档已生成（${shots.length} 镜，约 ${total.toFixed(1)} 秒），等你审核：\n   ${mdPath}\n\n` +
     shots.map((s, i) => `${i + 1}. [${(Number(s.duration) || 0)}s] ${s.scene || s.asset || '画面'} ｜字幕：${s.caption || '—'} ｜转场：${s.transition || '硬切'} ｜动画：${s.effect || '—'}`).join('\n') +
     `\n\n请让用户检查这份分镜。用户同意后，用 storyboard action=approve 标记通过，再用 generate final=1 出成片。`
+})
+
+/* ★ 2026-11-23 新增：把「已同意的分镜」落到时间线。
+   以前 storyboard 只存 plan，工具描述却说「把可渲染的 shots 存进工程」——
+   新工程 approve 完直接 generate，渲出来是一段空背景。这里把每镜按 asset 类型
+   落成真实片段（模板 → template 轨、图片/视频 → v1、字幕 → t1），
+   已落过地的工程不会重复叠加。 */
+tool('materialize_storyboard',
+  '把已同意的分镜落成可渲染的时间线（模板/图片/视频按镜号排到轨道，字幕落到 t1）。'
+  + '分镜只写在 plan 里时 generate 会渲出空背景，出片前先跑这个。重复执行按镜号覆盖，不会叠加。',
+  { project: '工程名（必填）', force: '传 1 时重排全部镜头（默认跳过已经落过地的镜号）' },
+  {
+    level: '建议', mutates: 'write',
+    types: { force: 'boolean' },
+    required: ['project'],
+  })(async (a, customer) => {
+  const T = require('./timeline')
+  const name = String(a.project || '').trim()
+  let doc
+  try { doc = T.load(name) } catch (e) { return '❌ 没有工程「' + name + '」：' + e.message }
+  const plan = doc.plan || {}
+  const shots = Array.isArray(plan.shots) ? plan.shots : []
+  if (!shots.length) return '❌ 这个工程还没有分镜。先用 storyboard 写出 shots。'
+  if (plan.storyboard_approved !== true) {
+    return '⛔ 分镜还没经用户同意，不能落成时间线。先让用户看 storyboard.md，同意后再 approve。'
+  }
+  const force = a.force === true || String(a.force) === '1'
+  const v1 = T.ensureTrack(doc, 'v1')
+  const g1 = T.ensureTrack(doc, 'g1')
+  const t1 = T.ensureTrack(doc, 't1')
+  let at = 0, added = 0, skipped = 0
+  const problems = []
+  for (let i = 0; i < shots.length; i++) {
+    const sh = shots[i] || {}
+    const dur = Math.max(0.2, Number(sh.duration) || 3)
+    const marks = Array.isArray(sh.placed) ? sh.placed : []
+    if (marks.length && !force) { skipped++; at += dur; continue }
+    const asset = String(sh.asset || sh.template || '').trim()
+    let placed = []
+    if (asset) {
+      // 模板名先查模板库；命中就按 template 片段挂 g1（它自带时长，不硬切成 3 秒）
+      let tpl = null
+      try {
+        tpl = require('./templates').catalog().find((x) => x.name === asset)
+      } catch (e) {}
+      if (tpl) {
+        const clip = T.mediaClip({ src: asset, type: 'template', start: at, dur })
+        clip.name = asset
+        g1.clips.push(clip)
+        placed.push({ track: 'g1', type: 'template', ref: asset })
+        added++
+      } else {
+        const r = resolveUserPath(asset, customer)
+        if (!r.ok) {
+          problems.push(`第 ${i + 1} 镜的画面「${asset}」既不是模板名，也找不到文件`)
+        } else {
+          const imp = T.importAsset(name, r.abs)
+          const info = await require('./exec').probe(r.abs)
+          const isImg = /^image$/.test((info && info.kind) || '') || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(r.abs)
+          const clip = T.mediaClip({
+            src: (imp && imp.src) || String(imp), type: isImg ? 'image' : 'video',
+            start: at, dur, inPoint: Number(sh.start) || 0,
+            volume: sh.keepAudio ? 1 : 0,
+          })
+          if (!isImg) clip.keepAudio = !!sh.keepAudio
+          v1.clips.push(clip)
+          placed.push({ track: 'v1', type: isImg ? 'image' : 'video', ref: (imp && imp.src) || String(imp) })
+          added++
+        }
+      }
+    }
+    const caption = String(sh.caption || '').trim()
+    if (caption) {
+      t1.clips.push(T.textClip({
+        text: caption, start: at, dur, y: 0.84, align: 'center', anim: 'fade',
+        height: Number(doc.height) || 1920,
+      }))
+      placed.push({ track: 't1', type: 'text', ref: caption.slice(0, 20) })
+      added++
+    }
+    sh.placed = placed
+    at = Math.round((at + dur) * 1000) / 1000
+  }
+  doc.duration = Math.max(Number(doc.duration) || 0, T.tail(doc))
+  T.save(name, doc)
+  const lines = [
+    `✓ 分镜已落到时间线：${added} 个片段，${skipped} 镜原本就落过地（force=1 可重排）`,
+    `   工程时长 ${Number(doc.duration).toFixed(2)}s · v1 ${v1.clips.length} 段 · g1 ${g1.clips.length} 段 · t1 ${t1.clips.length} 段`,
+  ]
+  if (problems.length) lines.push('⚠ 有画面没落地：', ...problems.map((x) => '  · ' + x))
+  lines.push('下一步：generate final=1 出片（或 edit_timeline action=render 先看预览）')
+  return lines.join('\n')
 })
 
 tool('note', '把这次学到的可复用知识记进知识库（带结构的一篇，不是一句话）。标题高度相似会自动改成更新，不会长出重复条目。只在真学到东西时用，别记流水账。',
@@ -2991,11 +3423,41 @@ module.exports.toolSchema = function toolSchema(customer) {
         description: t.desc,
         parameters: {
           type: 'object',
-          properties: Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, { type: 'string', description: v }])),
-          required: [],
+          properties: Object.fromEntries(Object.entries(t.args).map(([k, v]) => {
+            const spec = t.types[k]
+            // types 允许两种写法：'boolean' 字符串，或 {type,items} 完整 JSON Schema
+            if (spec && typeof spec === 'object') return [k, { description: v, ...spec }]
+            return [k, { type: spec || 'string', description: v }]
+          })),
+          required: (t.required || []).filter((k) => k in t.args),
         },
       },
     })
+  }
+  return out
+}
+/* ★ 2026-11-23：调用前归一化参数。
+   schema 声明类型是为了让模型传对；但内核/旧会话仍可能把 true 写成 "true"、
+   把对象写成 JSON 字符串。这里按 schema 做一次温和转换，避免「合法参数被拒」。
+   转换失败保持原值，让工具自己给出人话错误（不静默吞掉）。 */
+function coerceArgs(t, args) {
+  const src = args && typeof args === 'object' ? args : {}
+  const out = {}
+  for (const [k, v] of Object.entries(src)) {
+    const spec = t.types[k]
+    const kind = typeof spec === 'string' ? spec : (spec && spec.type) || 'string'
+    if (kind === 'boolean' && typeof v === 'string') {
+      const s = v.trim().toLowerCase()
+      if (['true', '1', 'yes', 'on'].includes(s)) { out[k] = true; continue }
+      if (['false', '0', 'no', 'off', ''].includes(s)) { out[k] = false; continue }
+    }
+    if ((kind === 'object' || kind === 'array') && typeof v === 'string' && /^[[{]/.test(v.trim())) {
+      try { out[k] = JSON.parse(v); continue } catch (e) {}
+    }
+    if (kind === 'number' && typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) {
+      out[k] = Number(v); continue
+    }
+    out[k] = v
   }
   return out
 }
@@ -3005,8 +3467,13 @@ module.exports.call = async function call(name, args, customer) {
   if (!allowed(t, customer)) {
     return { ok: false, error: `「${name}」需要「${t.level}」授权，当前是「${levelOf(customer)}」。让用户到设置里把授权档调高。` }
   }
+  const miss = (t.required || []).filter((k) => {
+    const v = args && args[k]
+    return v === undefined || v === null || String(v).trim() === ''
+  })
+  if (miss.length) return { ok: false, error: `「${name}」缺少必填参数：${miss.join('、')}` }
   try {
-    const out = await t.fn(args || {}, customer)
+    const out = await t.fn(coerceArgs(t, args), customer)
     return { ok: true, text: clip(out) }
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e).slice(0, 500) }

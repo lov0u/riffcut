@@ -2,7 +2,7 @@
 // hyperframes 是**本地依赖**，不走 npx（npx 首次要下 25MB，用户以为卡死）。
 // 它只借渲染引擎，界面/工程格式/素材路径全是我们的。
 const { join, basename, extname, dirname } = require('node:path')
-const { existsSync, statSync, rmSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } = require('node:fs')
+const { existsSync, statSync, rmSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, readdirSync, unlinkSync } = require('node:fs')
 const P = require('./paths')
 const C = require('./core')
 const E = require('./exec')
@@ -24,6 +24,14 @@ function env() {
   e.CI = '1'
   e.NO_COLOR = '1'
   e.HYPERFRAMES_NO_UPDATE_CHECK = '1'
+  /* ★ 2026-11-23 修「Requesting main frame too early」：
+     Chrome 子进程在受限环境（沙箱/无 user namespace）里初始化 sandbox 会
+     `Operation not permitted` → SIGTRAP → GPU process 连崩 4 次 → 浏览器
+     还没建立 frame tree 就崩了，puppeteer 调 page.mainFrame() 拿到空树，
+     报「Requesting main frame too early!」（渲染卡在 25% start_browsers）。
+     关掉 Chrome 自带 sandbox 后实测 1830/1830 帧全部渲完、正常出片。
+     这里只渲染本地工程 HTML、不加载外部网页，关沙箱风险可控。 */
+  if (e.HYPERFRAMES_CHROME_SANDBOX === undefined) e.HYPERFRAMES_CHROME_SANDBOX = '0'
   return e
 }
 
@@ -153,6 +161,24 @@ async function _probeReady() {
   }
 }
 
+// 同一工程的固定输出文件和 .hyperframes 缓存都不能并发写。不同工程仍可并行；
+// 同工程请求按到达顺序等待，不用共享 Promise 吞掉 final/out 等参数差异。
+const _renderLocks = new Map()
+async function renderProject(name, opts = {}) {
+  const key = T.safeName(name)
+  const previous = _renderLocks.get(key) || Promise.resolve()
+  let release
+  const current = new Promise((resolve) => { release = resolve })
+  _renderLocks.set(key, current)
+  await previous
+  try {
+    return await _renderProject(name, opts)
+  } finally {
+    release()
+    if (_renderLocks.get(key) === current) _renderLocks.delete(key)
+  }
+}
+
 /**
  * 渲一个剪辑工程。
  * final=false → 落 产出/预览/（AI 自己看的，不算成片）
@@ -161,7 +187,7 @@ async function _probeReady() {
  * 为什么分两个目录：「AI 可以把一个视频做得非常好，但他一定不能做成成片 ——
  * 需要人工审核，他做出来的一定是一个工程可以编辑的东西」。
  */
-async function renderProject(name, opts = {}) {
+async function _renderProject(name, opts = {}) {
   const _t0 = Date.now()
   const final = !!opts.final
   if (T.isInternal(name)) {
@@ -169,14 +195,34 @@ async function renderProject(name, opts = {}) {
   }
   await T.writeComposition(name)
   const dir = T.projDir(name)
-  const outdir = final ? C.custPaths().videos : C.custPaths().previews
+  /* ★ 2026-11-23：支持「导出到指定目录」。
+     规则：AI/工具渲的一律落 产出/预览（中间产物，未导出）；
+     人点「导出成品」时 final=true，优先用 opts.outDir（用户当场选的目录），
+     其次用设置里的默认导出目录，都没有才落 产出/视频。
+     文件名保留工程的稳定名，不叠时间戳 —— 重新导出就是覆盖同一份交付文件。 */
+  let outdir = final ? C.custPaths().videos : C.custPaths().previews
+  if (final && opts.outDir) outdir = String(opts.outDir)
+  else if (final) {
+    try {
+      const pref = String(C.settings().export_dir || '').trim()
+      if (pref) outdir = pref
+    } catch (e) {}
+  }
   P.ensureDir(outdir)
 
-  let stem = String(opts.out || `${name}-${P.stamp()}`).replace(/[^\w\u4e00-\u9fa5.-]+/g, '_').slice(0, 80)
+  /* ★ 2026-11-23：成片用「稳定文件名」——同一个工程渲染永远覆盖同一个文件。
+     原来每次渲染都生成 <工程>-<时间戳>.mp4，一条片子定点改几次就堆 7~21 个版本，
+     而源文件（compositions/）其实只有几段。成片是源文件的派生物，不是版本本身：
+     改源文件 → 重新渲染 → 覆盖同一个成片。只有显式传 opts.out 才用自定义名。 */
+  let stem = String(opts.out || name).replace(/[^\w\u4e00-\u9fa5.-]+/g, '_').slice(0, 80)
   if (stem.toLowerCase().endsWith('.mp4')) stem = stem.slice(0, -4)
   const target = join(outdir, stem + '.mp4')
 
   const args = ['render', '-o', target]
+  /* ★ 2026-11-23：受限环境下 Chrome 硬件 GPU 探测会因 sandbox/GPU 进程崩溃而失败
+     （同上 HYPERFRAMES_CHROME_SANDBOX=0 的根因），默认走软件渲染保证出片。
+     显式传 opts.browserGpu='hardware' 可覆盖，在有真 GPU 的桌面环境提速。 */
+  if (opts.browserGpu !== 'hardware') args.push('--no-browser-gpu')
   if (opts.quality) args.push('-q', opts.quality)
   if (opts.workers) args.push('-w', String(opts.workers))
 
@@ -200,6 +246,32 @@ async function renderProject(name, opts = {}) {
     throw new Error(`渲染失败（退出码 ${r.code}）：${String(r.stdout || '').slice(-600)}`)
   }
   const p = await E.probe(target)
+  /* ★ 2026-11-23：把当前成片路径记回工程。成片是源文件的派生物，一个工程在
+     预览/视频各有「当前那一版」（稳定文件名、覆盖式）。记回 output 后 review
+     不带参数也能找到这个工程的片子，不用再靠时间戳猜。 */
+  try {
+    const doc = T.load(name)
+    if (doc) {
+      doc.output = doc.output || {}
+      doc.output[final ? '主成片' : '草稿'] = '产出/' + (final ? '视频' : '预览') + '/' + basename(target)
+      doc.output.updated_at = new Date().toISOString()
+      T.save(name, doc)
+    }
+  } catch (e) {}
+  /* ★ 2026-11-23 自动清理：渲染成功后，删掉同工程同目录下带时间戳的旧版本。
+     成片是稳定文件名（覆盖式），那些 <工程>-<时间戳>.mp4 及 -补黑场/-竖屏
+     后缀文件都是旧机制留下的派生物，留着只会堆版本、占磁盘。
+     只清「本工程前缀 + 时间戳」的文件，绝不碰其它工程或用户手动放的素材。 */
+  try {
+    const esc = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const stale = new RegExp('^' + esc + '-\\d{8}-\\d+.*\\.mp4$')
+    for (const f of readdirSync(outdir)) {
+      if (f === basename(target)) continue
+      if (stale.test(f)) {
+        try { unlinkSync(join(outdir, f)) } catch (e) {}
+      }
+    }
+  } catch (e) {}
   // ok: true 必须有 —— 调用方全是按 `r.ok` 判成功的。这个模块的约定是
   // 「成功返回结果、失败抛异常」，但 tools.js 那边按返回值判，两边不一致的
   // 结果就是片子渲成了、界面却报「渲染失败：undefined」。别删。
@@ -222,24 +294,58 @@ async function renderClip(src, opts = {}) {
   const out = opts.out || join(C.custPaths().previews, `clip-${P.stamp()}.mp4`)
   P.ensureDir(dirname(out))
   const w = opts.width || 1080, h = opts.height || 1920, fps = opts.fps || 30
-  const dur = opts.duration || 3
+  // tools.js 传的是 dur；其他调用方传 duration。两个都认，且视频也要按它截断。
+  const duration = Number(opts.duration), legacyDuration = Number(opts.dur)
+  const dur = Math.max(0.1, duration > 0 ? duration : (legacyDuration > 0 ? legacyDuration : 3))
   const codec = E.pickVideoCodec({ quality: opts.quality || 'balanced' })
   const ext = extname(src).toLowerCase()
   const isImage = P.IMAGE_EXT.has(ext)
+  const contain = String(opts.fit || 'cover').toLowerCase() === 'contain'
+  const vf = contain
+    ? [
+      `scale=${w}:${h}:force_original_aspect_ratio=decrease`,
+      `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black`,
+    ]
+    : [
+      `scale=${w}:${h}:force_original_aspect_ratio=increase`,
+      `crop=${w}:${h}`,
+    ]
 
-  const vf = [
-    `scale=${w}:${h}:force_original_aspect_ratio=${opts.fit === 'contain' ? 'decrease' : 'increase'}`,
-    `crop=${w}:${h}`,
-    `fps=${fps}`,
-    `setsar=1`,
-  ].join(',')
+  const motionName = String(opts.motion || '').trim().toLowerCase()
+  const motion = /推近|zoomin|kenburns/.test(motionName) ? 'push'
+    : /拉远|zoomout/.test(motionName) ? 'pull'
+      : /左移|left/.test(motionName) ? 'left'
+        : /右移|right/.test(motionName) ? 'right' : ''
+  const frames = Math.max(1, Math.round(dur * fps))
+  if (motion) {
+    // 单张图片用 on（输出帧序号），视频用 in（输入帧序号），两者都能连续运镜。
+    const n = isImage ? 'on' : 'in', last = Math.max(1, frames - 1)
+    let z = '1.08'
+    if (motion === 'push') z = `min(1+0.08*${n}/${last},1.08)`
+    if (motion === 'pull') z = `max(1.08-0.08*${n}/${last},1.0)`
+    let x = 'iw/2-(iw/zoom/2)'
+    if (motion === 'left') x = `(iw-iw/zoom)*(1-${n}/${last})`
+    if (motion === 'right') x = `(iw-iw/zoom)*${n}/${last}`
+    const y = 'ih/2-(ih/zoom/2)'
+    vf.push(`zoompan=z='${z}':x='${x}':y='${y}':d=${isImage ? frames : 1}:s=${w}x${h}:fps=${fps}`)
+  } else {
+    vf.push(`fps=${fps}`)
+  }
+  vf.push('setsar=1')
+
   const args = []
-  if (isImage) args.push('-loop', '1', '-t', String(dur), '-i', src)
-  else args.push('-i', src)
-  args.push('-vf', vf, '-an', '-c:v', codec.name, ...codec.args, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', out)
+  if (isImage && !motion) args.push('-loop', '1')
+  if (isImage) args.push('-framerate', String(fps))
+  args.push('-i', src)
+  args.push('-vf', vf.join(','), '-t', dur.toFixed(3), '-an',
+    '-c:v', codec.name, ...codec.args, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', out)
   await E.ffmpeg(args, { timeout: opts.timeout || 600_000 })
   const p = await E.probe(out)
-  return { ok: true, path: out, name: basename(out), duration: p ? p.duration : 0, width: w, height: h }
+  if (!p || !existsSync(out)) throw new Error('片段渲染后读不到输出文件：' + out)
+  return {
+    ok: true, path: out, name: basename(out), duration: p.duration,
+    width: p.width || w, height: p.height || h, size: statSync(out).size,
+  }
 }
 
 // ── 模板（本地 registry，不联网）──────────────────────

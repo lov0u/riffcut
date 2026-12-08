@@ -715,9 +715,19 @@ body.rws-dragging *{cursor:col-resize !important}
    所以容器内部的输入元素一律去框、去阴影、去底色，只留文字。 */
 .h-aiinput input,.h-aiinput textarea{width:100%;
   font-size:12px;line-height:1.6;color:var(--ink);font-family:inherit;padding:0;
-  border:0;box-shadow:none;background:transparent;border-radius:0}
-.h-aiinput input:focus,.h-aiinput textarea:focus{
-  border:0;box-shadow:none;background:transparent}
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  border-radius:0;outline:none}
+/* ★ 2026-11-24：这里必须同时压住 :focus 和 :focus-visible。
+   shell.html 里有一条全局 `textarea:focus-visible{ border-color:var(--accent)!important;
+   box-shadow:0 0 0 3px ...!important }`（给键盘 Tab 用的贴边内环）。
+   首页输入框点一下就被聚焦，:focus-visible 在部分 Chromium 版本里同样命中，
+   那条 !important 的蓝色边框就会画在「今天，想做什么片？」这行字外面 ——
+   用户看到的「输入框里面的框」就是它。去框规则只写 :focus 压不住 !important，
+   所以这里两种状态都要显式清掉，并且用 !important 对齐优先级。 */
+.h-aiinput input:focus,.h-aiinput textarea:focus,
+.h-aiinput input:focus-visible,.h-aiinput textarea:focus-visible{
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  outline:none!important}
 .h-aiinput textarea{min-height:82px;max-height:210px;resize:none;overflow-y:auto;display:block;
   /* 吉祥物 .h-pet 绝对定位在右上角（58px 宽），长文本会钻到它底下被挡住。
      右内边距留出它的宽度，文字自然在它左边换行 —— 不改吉祥物位置。 */

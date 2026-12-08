@@ -536,7 +536,9 @@ function srtToAss(srtPath, opts = {}) {
   if (w > h) perLine = Math.max(perLine, 14)
 
   const cardN = CARD_PRESETS[preset]
-  let cues = parseSrt(srtPath)
+  /* ★ 2026-11-23：支持直接传 cues（[起,止,文本]）而不落一个临时 srt。
+     字幕工具拿到的就是 ASR 逐句时间，没必要先写 srt 再从同一个 srt 解析回来。 */
+  let cues = Array.isArray(opts.cues) && opts.cues.length ? opts.cues : parseSrt(srtPath)
   if (cardN) {
     const exp = []
     for (const [a, z, t] of cues) exp.push(...cardSlices(t, a, z, cardN))

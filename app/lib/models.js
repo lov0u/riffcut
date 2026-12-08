@@ -548,13 +548,28 @@ async function chat(mid, messages, opts = {}) {
   const t0 = Date.now()
   const headers = { 'Content-Type': 'application/json', 'User-Agent': BROWSER_UA }
   if (key) headers.Authorization = 'Bearer ' + key
-  let r
+  /* ★ 2026-11-23：原来只用 AbortSignal.timeout()。Node 的 fetch 在信号中止后
+     body 读取可能一直悬着，外层 try/catch 永远等不到 reject —— 调用方（审片、
+     图墙、生成）就挂在那里几个月都不返回。这里加一个显式计时器兜底：
+     到点先 abort，再 reject 一个明确错误；正常返回则清掉计时器。 */
+  const timeoutMs = Number(opts.timeout) || 600000
+  const ac = new AbortController()
+  let timer = null
+  const killer = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      try { ac.abort() } catch (e) {}
+      reject(Object.assign(new Error('请求超时'), { name: 'TimeoutError' }))
+    }, timeoutMs)
+  })
+  if (timer.unref) timer.unref()
   try {
-    const resp = await fetch(url, {
-      method: 'POST', headers, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(Number(opts.timeout) || 600000),
-    })
-    const txt = await resp.text()
+    const resp = await Promise.race([
+      fetch(url, {
+        method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal,
+      }),
+      killer,
+    ])
+    const txt = await Promise.race([resp.text(), killer])
     let j = null
     try { j = JSON.parse(txt) } catch {}
     if (!resp.ok) {
@@ -583,6 +598,8 @@ async function chat(mid, messages, opts = {}) {
     const msg = e && e.name === 'TimeoutError' ? '请求超时' : String((e && e.message) || e)
     recordUsage({ model: v.name || mid, kind: v.kind, ok: false, ms: Date.now() - t0 })
     return { ok: false, error: msg, model: v.model, ms: Date.now() - t0 }
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 

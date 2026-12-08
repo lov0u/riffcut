@@ -113,8 +113,12 @@ async function analyze(d = {}) {
 
   const limit = Math.max(1, Math.min(24, Number(d.limit) || 12))
   const pick = files.slice(0, limit)
-  /* 缓存键：目录 + 模型 + 条数。换了模型或要看更多条，结论不一样，不能复用。 */
-  const sig = ['v1', String(root), vm.name || vid, String(limit)].join('|')
+  /* 缓存键：目录 + 模型 + 条数 + 被选素材的版本。
+     ★ 2026-11-23 修：原来不含文件状态，素材目录新增/替换图片后仍返回旧结论。
+     用「文件名:大小:修改时间」的短摘要，避免把 24 个长路径塞进文件名。 */
+  const manifest = pick.map((f) => `${f.name}:${f.size}:${Math.round(f.mtime)}`).join(',')
+  const stamp = require('node:crypto').createHash('md5').update(manifest).digest('hex').slice(0, 12)
+  const sig = ['v2', String(root), vm.name || vid, String(limit), stamp].join('|')
   if (!d.fresh) {
     const hit = readLook(root, sig)
     if (hit) {

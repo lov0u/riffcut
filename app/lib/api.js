@@ -157,13 +157,21 @@ async function edit(d) {
     if (d.vars && typeof d.vars === 'object') vars = d.vars
     else if (d.vars_json) { try { vars = JSON.parse(str(d.vars_json)) } catch (e) { vars = {} } }
     const R = lazy('./render')
-    const r = R.addTemplate(nm, str(d.name).trim(), { start: num(d.start), duration: num(d.duration), vars: vars, brand: str(d.brand) })
+    const r = await R.addTemplate(nm, str(d.name).trim(), {
+      at: num(d.at !== undefined ? d.at : d.start),
+      dur: num(d.dur !== undefined ? d.dur : d.duration),
+      vars: vars, brand: str(d.brand),
+    })
     return r_ok(r)
   }
   if (act === 'render') {
     const nm = str(d.project).trim()
     const R = lazy('./render')
-    const r = R.renderProject(nm, { final: !!d.final })
+    /* ★ 2026-11-23：导出目录优先用界面当场选的（d.outDir），
+       否则用设置里的默认导出目录；都没有就落 产出/视频。
+       注意：这里只服务「人点导出」；AI 走 tools.generate 恒为草稿，不落交付目录。 */
+    const outDir = str(d.outDir || d.export_dir || '').trim()
+    const r = await R.renderProject(nm, { final: !!d.final, outDir: outDir || undefined })
     return r_ok(r)
   }
   if (act === 'try_template') {
@@ -1152,8 +1160,67 @@ function works(d) {
   const T = lazy('./tools')
   const act = str(d.action, 'list')
   if (act === 'reveal') return r_ok({ path: str(d.path) })
-  const r = T.call('works', { action: 'list' }, C.currentCustomer())
-  return r_ok({ items: [], raw: r.text || '' })
+  /* ★ 2026-11-23：剪辑台左侧「AI 成片」列表吃这里的数据。
+    用户要的是「AI 出的每条视频都在这里，能编辑、能打开所在文件夹」，
+     所以每条必须给全：绝对路径、时长、尺寸、封面帧、修改时间。
+     封面帧用文件的 mtime 拼成缓存名，重渲覆盖后自动换新图，不返回旧封面。 */
+  const FS = require('node:fs')
+  const P2 = require('node:path')
+  const C2 = lazy('./core')
+  const E2 = lazy('./exec')
+  const cp = C2.custPaths(C2.currentCustomer ? C2.currentCustomer() : undefined)
+  const dirs = [cp.videos, cp.previews].filter(Boolean)
+  const out = []
+  for (const dir of dirs) {
+    if (!FS.existsSync(dir)) continue
+    for (const f of FS.readdirSync(dir)) {
+      if (!/\.(mp4|mov|m4v)$/i.test(f)) continue
+      const full = P2.join(dir, f)
+      let st
+      try { st = FS.statSync(full) } catch (e) { continue }
+      if (!st.isFile()) continue
+      out.push({
+        name: f.replace(/\.(mp4|mov|m4v)$/i, ''),
+        file: f,
+        path: full,
+        dir: dir,
+        bytes: st.size,
+        mtime: st.mtimeMs,
+        when: new Date(st.mtimeMs).toLocaleString('zh-CN', { hour12: false }).slice(0, 16),
+        kind: /预览/.test(dir) ? '预览' : '成片',
+      })
+    }
+  }
+  out.sort((a, b) => b.mtime - a.mtime)
+  const list = out.slice(0, Math.max(1, Math.min(200, num(d.limit, 60))))
+  /* 逐个探真实时长/尺寸；文件多时只探前 40 个，其余留空由界面显示文件名。
+     这一段不抛异常：某条坏了就跳过它，不能让整个列表 500。 */
+  return Promise.all(list.slice(0, 40).map(async (it) => {
+    try {
+      const p = await E2.probe(it.path)
+      const sec = Number(p && p.duration) || 0
+      it.seconds = sec
+      it.durText = sec ? (sec >= 60 ? Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0') : sec.toFixed(1) + 's') : ''
+      it.dimText = p && p.width ? p.width + '×' + p.height : ''
+      /* 封面：抓第 0.6 秒（0 秒常是黑场或淡入残影），按 mtime 命名缓存 */
+      const cacheDir = cp.previews || cp.cache
+      if (cacheDir && sec > 0) {
+        FS.mkdirSync(cacheDir, { recursive: true })
+        const th = P2.join(cacheDir, '_ai-cover-' + Buffer.from(it.path).toString('base64url').slice(0, 24) + '-' + Math.round(it.mtime) + '.jpg')
+        if (!FS.existsSync(th)) {
+          await E2.run(require('./paths').FFMPEG,
+            ['-y', '-loglevel', 'error', '-ss', String(Math.min(0.6, sec / 3)), '-i', it.path,
+              '-frames:v', '1', '-vf', 'scale=160:-2', '-q:v', '5', th], { timeout: 30000 })
+        }
+        if (FS.existsSync(th)) {
+          /* 界面是 velora:// 源，直接引用 file:// 会被跨源拦掉（缩略图变碎图）。
+             走主进程已经开好的 velora://out/<文件名> 通道。 */
+          it.thumb = 'velora://out/' + encodeURIComponent(P2.basename(th))
+        }
+      }
+    } catch (e) { /* 单条探测失败不影响列表 */ }
+    return it
+  })).then((items) => r_ok({ items, dirs }))
 }
 
 function projects(d) {
@@ -1466,6 +1533,10 @@ function kindOfFile(file) {
   return ''
 }
 
+function boolValue(v) {
+  return v === true || v === 1 || ['1', 'true', 'yes', 'on'].includes(str(v).trim().toLowerCase())
+}
+
 /** 需求里写的「30 秒 / 1 分钟」优先；没写就按素材数量给一个能看完的长度。 */
 function wantSeconds(requirement, count) {
   const s = String(requirement || '')
@@ -1507,20 +1578,28 @@ function makePlan(d, items) {
   const per = target / chosen.length
 
   const shots = []
+  const inPoint = Math.max(0, num(d.inPoint, 0))
+  const keepAudio = boolValue(d.keepAudio)
   for (const it of chosen) {
     const isVideo = it.kind === '视频'
     const have = Number(it.duration) || 0
+    const available = Math.max(0, have - inPoint)
+    if (isVideo && have > 0 && available < 0.1) continue
     let dur = per
-    if (isVideo && have > 0) dur = Math.min(per, have)
+    if (isVideo && have > 0) dur = Math.min(per, available)
     dur = Math.max(0.8, Math.min(8, dur))
+    if (isVideo && have > 0) dur = Math.max(0.1, Math.min(dur, available))
     shots.push({
       asset: String(it.full),
       scene: String(it.name || '').replace(/\.[^.]+$/, ''),
+      start: inPoint,
       duration: Math.round(dur * 100) / 100,
       caption: '',
+      keepAudio,
       source_duration: have || undefined,
     })
   }
+  if (!shots.length) throw new Error('这些视频在指定入点之后没有可用画面')
 
   const r = String(requirement)
   const vertical = !/横屏|16:9|电脑|宽屏/i.test(r)
@@ -1578,19 +1657,27 @@ async function projectFromPlan(plan, name, root) {
     if (kind !== 'video' && kind !== 'image') continue
 
     const imported = TL.importAsset(projName, abs)
+    const inPoint = kind === 'video'
+      ? Math.max(0, num(sh.inPoint !== undefined ? sh.inPoint : (sh.in !== undefined ? sh.in : sh.start), 0))
+      : 0
     let dur = Math.max(0.5, num(sh.duration, 3))
     if (kind === 'video') {
       const have = num(sh.source_duration, 0)
-      if (have > 0.05) dur = Math.min(dur, have)
+      const available = have - inPoint
+      if (have > 0.05 && available < 0.1) continue
+      if (have > 0.05) dur = Math.max(0.1, Math.min(dur, available))
     }
+    const keepAudio = kind === 'video' && boolValue(sh.keepAudio)
     const clip = TL.mediaClip({
       src: imported.src,
       type: kind,
       start: t,
       dur,
+      inPoint,
       fit: 'cover',
-      volume: kind === 'video' ? 0 : undefined,
+      volume: kind === 'video' ? (keepAudio ? num(sh.volume, 1) : 0) : undefined,
     })
+    if (kind === 'video') clip.keepAudio = keepAudio
     v1.clips.push(clip)
     const caption = str(sh.caption || sh.字幕).trim()
     if (caption) {
